@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cloud SQL Playground</title>
+
+<!-- FONTS: Source Serif 4 (headlines, Latin) / IBM Plex Sans Thai (Thai body + Thai fallback in headlines) / JetBrains Mono (code, chrome) -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400;1,8..60,600&family=IBM+Plex+Sans+Thai:wght@300;400;600;700&family=JetBrains+Mono:wght@400;700&display=swap">
+
+<style>
+/* ===========================================
+   THEME: change colours / fonts here
+   Navy + cream surfaces (Signal) with terminal-style code and chrome (Console)
+   =========================================== */
+:root {
+    --navy: #1C2644;
+    --navy-alt: #232F55;
+    --cream: #F0ECE3;
+    --cream-alt: #E6E0D4;
+    --ink: #1A2030;
+    --gold: #C8A870;          /* accent on navy */
+    --gold-ink: #7A5B1E;      /* accent on cream (contrast-safe) */
+    --teal: #5EEAD4;          /* code strings on navy */
+    --teal-ink: #0F6B60;      /* code on cream */
+    --muted-dark: #A3AEC0;
+    --muted-light: #4F5A6E;
+    --hair-dark: #3A4766;
+    --hair-light: #B9B1A0;
+    --stage-bg: #10162B;
+    --slide-bg: #1C2644;
+
+    --font-head: 'Source Serif 4', 'IBM Plex Sans Thai', serif;
+    --font-body: 'IBM Plex Sans Thai', sans-serif;
+    --font-mono: 'JetBrains Mono', 'IBM Plex Sans Thai', monospace;
+
+    --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* ===========================================
+   FIXED 16:9 STAGE (viewport-base.css, verbatim)
+   =========================================== */
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-viewport { position: fixed; inset: 0; overflow: hidden; background: var(--stage-bg, #000); }
+.deck-stage { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; overflow: hidden; transform-origin: 0 0; background: var(--slide-bg, #fff); }
+.slide { position: absolute; inset: 0; width: 1920px; height: 1080px; overflow: hidden; display: block; visibility: hidden; opacity: 0; pointer-events: none; background: var(--slide-bg, #fff); }
+.slide.active, .slide.visible { visibility: visible; opacity: 1; pointer-events: auto; z-index: 1; }
+img, video, canvas, svg { max-width: 100%; max-height: 100%; }
+.deck-controls { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 1000; }
+.notes { display: none; position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 120px 26px; background: rgba(10,14,28,.94); color: #F0ECE3; font: 400 26px/1.5 var(--font-body); z-index: 5; }
+body.show-notes .slide.active .notes { display: block; }
+@media print {
+    .notes { display: none !important; }
+    html, body { width: 1920px; height: auto; overflow: visible; background: #fff; }
+    .deck-viewport { position: static; overflow: visible; background: #fff; }
+    .deck-stage { position: static; width: auto; height: auto; transform: none !important; background: none; }
+    .slide { position: relative; display: block !important; visibility: visible !important; opacity: 1 !important; pointer-events: auto !important; width: 1920px; height: 1080px; break-after: page; page-break-after: always; }
+    .slide:last-child { break-after: auto; page-break-after: auto; }
+    .deck-controls { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.2s !important; }
+}
+
+/* ===========================================
+   SLIDE SURFACES
+   .dark = navy with faint 80px grid, .light = cream paper
+   =========================================== */
+.slide { font-family: var(--font-body); }
+.slide.dark  { background-color: var(--navy); color: #E2DCD0;
+    background-image: linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px);
+    background-size: 80px 80px; }
+.slide.light { background: var(--cream); color: var(--ink); }
+
+/* Chrome: kicker + page number + hairline (inside every content slide) */
+.chrome { position: absolute; left: 120px; right: 120px; top: 64px; display: flex; justify-content: space-between;
+    font: 400 24px var(--font-mono); letter-spacing: 3px; text-transform: uppercase; }
+.dark .chrome { color: var(--muted-dark); }
+.light .chrome { color: var(--muted-light); }
+.chrome-rule { position: absolute; left: 120px; right: 120px; top: 116px; border-top: 1px solid var(--hair-dark); }
+.light .chrome-rule { border-top-color: var(--hair-light); }
+
+/* Type scale: 190 / 84 / 44 / 36 / 30 / 24 */
+h1 { font: 400 190px/1.0 var(--font-head); letter-spacing: -3px; }
+h2 { position: absolute; left: 120px; top: 170px; width: 1680px; font: 400 84px/1.15 var(--font-head); letter-spacing: -1px; }
+h2 i, h1 i { font-style: italic; }
+.dark h1 i, .dark h2 i { color: var(--gold); }
+.light h2 i { color: var(--gold-ink); }
+h3 { font: 600 44px/1.25 var(--font-head); }
+.sub { position: absolute; left: 120px; top: 330px; width: 1500px; font: 300 36px/1.5 var(--font-body); }
+.dark .sub { color: var(--muted-dark); }
+.light .sub { color: var(--muted-light); }
+.mono { font-family: var(--font-mono); }
+.num { font: 400 30px var(--font-mono); letter-spacing: 3px; }
+.dark .num { color: var(--gold); }
+.light .num { color: var(--gold-ink); }
+.body { font: 400 34px/1.55 var(--font-body); }
+.dark .body { color: #E2DCD0; }
+.light .body { color: var(--ink); }
+.small { font: 400 28px/1.5 var(--font-body); }
+.dark .small { color: var(--muted-dark); }
+.light .small { color: var(--muted-light); }
+
+/* Code block */
+.code { font: 400 34px/1.7 var(--font-mono); padding: 36px 44px; border: 1px solid var(--hair-light); background: var(--cream-alt); color: var(--ink); }
+.code .k { color: var(--gold-ink); font-weight: 700; }
+.code .s { color: var(--teal-ink); }
+.dark .code { background: rgba(0,0,0,.25); border-color: var(--hair-dark); color: #E2DCD0; }
+.dark .code .k { color: var(--gold); }
+.dark .code .s { color: var(--teal); }
+
+/* Reveal animation (staggered by .d1..d6) */
+.reveal { opacity: 0; transform: translateY(28px); transition: opacity .7s var(--ease), transform .7s var(--ease); }
+.slide.visible .reveal { opacity: 1; transform: none; }
+.d1 { transition-delay: .10s; } .d2 { transition-delay: .22s; } .d3 { transition-delay: .34s; }
+.d4 { transition-delay: .46s; } .d5 { transition-delay: .58s; } .d6 { transition-delay: .70s; }
+
+/* ===========================================
+   SLIDE 1: COVER
+   =========================================== */
+.cover h1 { position: absolute; left: 120px; top: 250px; color: var(--cream); }
+.cover .kick { position: absolute; left: 120px; top: 90px; font: 400 28px var(--font-mono); letter-spacing: 5px; color: var(--muted-dark); text-transform: uppercase; }
+.cover .rule { position: absolute; left: 120px; right: 120px; top: 150px; border-top: 1px solid var(--hair-dark); }
+.cover .query { position: absolute; left: 120px; top: 690px; font: 700 44px var(--font-mono); color: #E2DCD0; }
+.cover .query .k { color: var(--gold); } .cover .query .s { color: var(--teal); }
+.caret { display: inline-block; width: 24px; height: 44px; background: var(--gold); vertical-align: -6px; margin-left: 6px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.cover .tagline { position: absolute; left: 120px; top: 790px; width: 1300px; font: 300 46px/1.5 var(--font-body); }
+.cover .meta { position: absolute; left: 120px; right: 120px; bottom: 80px; display: flex; justify-content: space-between;
+    border-top: 1px solid var(--hair-dark); padding-top: 28px; font: 400 26px var(--font-mono); color: var(--muted-dark); }
+
+/* ===========================================
+   SLIDE 2: PROBLEM (two columns, hairline)
+   =========================================== */
+.cols2 { position: absolute; left: 120px; right: 120px; top: 440px; display: grid; grid-template-columns: 1fr 1fr; }
+.cols2 > div { padding: 0 56px 0 0; }
+.cols2 > div + div { padding: 0 0 0 56px; border-left: 1px solid var(--hair-light); }
+.cols2 h3 { margin: 18px 0 24px; }
+.cols2 p + p { margin-top: 20px; }
+
+/* ===========================================
+   SLIDE 3: JOURNEY (3x2 grid with hairlines)
+   =========================================== */
+.steps { position: absolute; left: 120px; right: 120px; top: 380px; display: grid; grid-template-columns: repeat(3, 1fr); }
+.step { padding: 40px 40px 44px 0; border-top: 1px solid var(--hair-dark); }
+.step + .step { padding-left: 40px; }
+.step:nth-child(3n+1) { padding-left: 0; }
+.step:nth-child(n+4) { margin-top: 0; }
+.step h3 { margin: 14px 0 12px; color: var(--cream); }
+
+/* ===========================================
+   SLIDE 4: ARCHITECTURE (3 bands)
+   =========================================== */
+.arch { position: absolute; left: 120px; right: 120px; top: 440px; display: flex; flex-direction: column; gap: 26px; }
+.band { display: flex; align-items: center; gap: 0; }
+.band-label { width: 200px; font: 400 24px var(--font-mono); letter-spacing: 2px; color: var(--muted-light); text-transform: uppercase; }
+.node { border: 1px solid var(--ink); padding: 16px 24px; background: var(--cream-alt); min-width: 360px; }
+.node b { display: block; font: 700 28px var(--font-mono); }
+.node span { display: block; font: 400 28px/1.4 var(--font-body); color: var(--muted-light); }
+.arrow { width: 70px; text-align: center; font: 400 44px var(--font-mono); color: var(--gold-ink); }
+.stores { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.stores .node { min-width: 330px; padding: 12px 24px; }
+.node.hot { border-color: var(--gold-ink); border-width: 2px; }
+
+/* ===========================================
+   SLIDE 5: CONCEPTS (two columns, dark)
+   =========================================== */
+.cols2.dk > div + div { border-left-color: var(--hair-dark); }
+.cols2.dk h3 { color: var(--cream); }
+.cols2.dk .tag { display: inline-block; margin-top: 28px; padding: 10px 20px; border: 1px solid var(--hair-dark); font: 400 26px var(--font-mono); color: var(--teal); }
+
+/* ===========================================
+   SLIDE 6: ISOLATION (code + points)
+   =========================================== */
+.iso { position: absolute; left: 120px; right: 120px; top: 400px; display: grid; grid-template-columns: 860px 1fr; gap: 80px; }
+.iso .pts > div { padding: 22px 0; border-top: 1px solid var(--hair-light); }
+.iso .pts > div:first-child { border-top: none; padding-top: 0; }
+
+/* ===========================================
+   SLIDE 7: DATA MODEL (three stores, one uid)
+   =========================================== */
+.dm { position: absolute; left: 120px; right: 120px; top: 300px; display: grid; grid-template-columns: 480px 620px 480px; column-gap: 50px; align-items: center; }
+.dm-col { display: flex; flex-direction: column; gap: 24px; }
+.ent { position: relative; border: 1px solid var(--hair-dark); background: rgba(0,0,0,.25); }
+.ent.root { border: 2px solid var(--gold); }
+.ent-head { padding: 12px 28px 10px; border-bottom: 1px solid var(--hair-dark); }
+.ent-head span { display: block; font: 400 24px/1.25 var(--font-mono); text-transform: uppercase; color: var(--muted-dark); }
+.ent-head b { display: block; font: 600 32px/1.25 var(--font-head); color: var(--cream); }
+.ent-body { padding: 10px 28px; font: 400 26px/1.5 var(--font-mono); color: #E2DCD0; }
+.ent-body div { display: flex; justify-content: space-between; gap: 16px; white-space: nowrap; }
+.ent-body div span + span { color: var(--muted-dark); }
+.ent-body .key span:first-child { color: var(--gold); }
+.ent-body .ref span + span { color: var(--teal); }
+/* Connectors: every card reaches a rail in the column gap; the rail meets the playground record */
+.dm-col .ent::before, .dm-col .ent::after { content: ""; position: absolute; }
+.dm-col.l .ent::before { right: -26px; width: 25px; top: 50%; border-top: 2px solid var(--gold); }
+.dm-col.r .ent::before { left: -26px; width: 25px; top: 50%; border-top: 2px solid var(--gold); }
+.dm-col.l .ent::after { right: -26px; top: 0; bottom: -25px; border-right: 2px solid var(--gold); }
+.dm-col.r .ent::after { left: -26px; top: 0; bottom: -25px; border-left: 2px solid var(--gold); }
+.dm-col .ent:first-child::after { top: 50%; }
+.dm-col .ent:last-child::after { bottom: 50%; }
+.ent.root::before, .ent.root::after { content: ""; position: absolute; top: 50%; width: 25px; border-top: 2px solid var(--gold); }
+.ent.root::before { left: -27px; }
+.ent.root::after { right: -27px; }
+
+/* ===========================================
+   SLIDE 8: ISOLATION RESULT (19 checks, local run next to RDS)
+   =========================================== */
+.probe { position: absolute; left: 120px; right: 120px; top: 290px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; }
+.pr { display: grid; grid-template-columns: 64px 1fr 112px 112px; align-items: center; height: 56px; border-top: 1px solid var(--hair-light); font: 400 24px var(--font-body); }
+.pr.head { height: 40px; border-top: 0; font: 400 24px var(--font-mono); color: var(--muted-light); }
+.pr.head span { text-align: center; }
+.pr .id { font: 700 24px var(--font-mono); color: var(--gold-ink); }
+.pr .what { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
+.pr .what code { margin-left: 12px; font: 400 20px var(--font-mono); color: var(--muted-light); }
+.badge { justify-self: center; min-width: 88px; text-align: center; padding: 3px 0; border: 1px solid; font: 700 20px var(--font-mono); }
+.badge.pass { color: var(--teal-ink); }
+.badge.info { color: var(--gold-ink); }
+.badge.none { color: var(--muted-light); border-style: dashed; border-color: var(--hair-light); font-weight: 400; }
+.probe-note { position: absolute; left: 120px; right: 120px; bottom: 60px; font: 400 24px/1.5 var(--font-body); color: var(--muted-light); }
+.probe-note b { color: var(--ink); font-weight: 600; }
+
+/* ===========================================
+   SLIDE 9: SECURITY (3 layers)
+   =========================================== */
+.layers { position: absolute; left: 120px; right: 120px; top: 400px; display: grid; grid-template-columns: repeat(3, 1fr); }
+.layer { padding: 0 48px 0 0; }
+.layer + .layer { padding-left: 48px; border-left: 1px solid var(--hair-dark); }
+.layer h3 { margin: 14px 0 18px; color: var(--cream); }
+.layer .small { margin-top: 14px; }
+.layer .mono.chip { display: inline-block; margin-top: 18px; padding: 8px 16px; border: 1px solid var(--hair-dark); font-size: 26px; color: var(--teal); }
+
+/* ===========================================
+   SLIDE 10: BUGS FOUND
+   =========================================== */
+.bugs { position: absolute; left: 120px; right: 120px; top: 400px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; }
+.bug { padding: 0 40px; border-left: 1px solid var(--hair-light); }
+.bug:first-child { padding-left: 0; border-left: 0; }
+.bug:last-child { padding-right: 0; }
+.bug h3 { margin: 16px 0 18px; }
+.bug .fix { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--hair-light); }
+.bug .fix b { font: 700 26px var(--font-mono); color: var(--teal-ink); letter-spacing: 2px; }
+
+/* ===========================================
+   SLIDE 11: EVIDENCE (3 rows)
+   =========================================== */
+.ev { position: absolute; left: 120px; right: 120px; top: 380px; }
+.ev-row { display: grid; grid-template-columns: 420px 1fr; gap: 56px; padding: 30px 0; border-top: 1px solid var(--hair-dark); }
+.ev-row .lv { font: 700 28px var(--font-mono); letter-spacing: 2px; }
+.ev-row .lv.ok { color: var(--teal); } .ev-row .lv.rep { color: var(--gold); } .ev-row .lv.no { color: #F2A38F; }
+.ev-row .small { margin-top: 10px; }
+
+/* ===========================================
+   SLIDE 12: COST (big numbers)
+   =========================================== */
+.cost { position: absolute; left: 120px; right: 120px; top: 420px; display: grid; grid-template-columns: repeat(3, 1fr); }
+.cost > div { padding-right: 48px; }
+.cost > div + div { padding-left: 48px; border-left: 1px solid var(--hair-light); }
+.big { font: 400 120px/1.0 var(--font-head); letter-spacing: -2px; margin: 14px 0 12px; }
+.big small { font: 400 36px var(--font-body); letter-spacing: 0; color: var(--muted-light); }
+.cost-note { position: absolute; left: 120px; right: 120px; bottom: 90px; padding-top: 24px; border-top: 1px solid var(--hair-light); font: 400 28px/1.5 var(--font-body); color: var(--muted-light); }
+
+/* ===========================================
+   SLIDE 13: LIMITS / NEXT
+   =========================================== */
+.cols2.dk .li { padding: 18px 0; border-top: 1px solid var(--hair-dark); font: 400 34px/1.45 var(--font-body); color: #E2DCD0; }
+.cols2.dk .li:first-of-type { border-top: none; }
+
+/* ===========================================
+   SLIDE 14: THANKS
+   =========================================== */
+.thanks h1 { position: absolute; left: 120px; top: 330px; font-size: 170px; color: var(--ink); }
+.thanks h1 i { color: var(--gold-ink); }
+.thanks .tagline { position: absolute; left: 120px; top: 700px; font: 300 46px/1.5 var(--font-body); color: var(--muted-light); }
+
+/* ===========================================
+   DECK CHROME OUTSIDE THE STAGE: progress bar + hint
+   =========================================== */
+.progress { position: fixed; left: 0; bottom: 0; height: 4px; background: var(--gold); width: 100%; transform: scaleX(0); transform-origin: 0 50%; transition: transform .4s var(--ease); z-index: 2000; }
+.hint { position: fixed; right: 18px; bottom: 14px; z-index: 2000; font: 400 16px var(--font-mono); color: rgba(255,255,255,.7); }
+
+/* Inline editing (press E or hover top-left corner; Ctrl+S saves a copy) */
+.edit-hotzone { position: fixed; top: 0; left: 0; width: 80px; height: 80px; z-index: 10000; cursor: pointer; }
+.edit-toggle { position: fixed; top: 14px; left: 14px; z-index: 10001; opacity: 0; pointer-events: none; transition: opacity .3s;
+    font: 400 14px var(--font-mono); padding: 8px 12px; background: var(--gold); color: var(--ink); border: 0; cursor: pointer; }
+.edit-toggle.show, .edit-toggle.active { opacity: 1; pointer-events: auto; }
+body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline-offset: 4px; }
+
+/* ===========================================
+   PRINT / PDF EXPORT: one slide per page, every reveal element shown, no on-screen chrome
+   =========================================== */
+@media print {
+    @page { size: 1920px 1080px; margin: 0; }
+    html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+    .caret { animation: none !important; }
+    .progress, .hint, .edit-hotzone, .edit-toggle { display: none !important; }
+}
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+<main class="deck-stage" id="deckStage">
+
+<!-- ===== 01 COVER ===== -->
+<section class="slide dark cover active" aria-label="หน้าปก">
+    <div class="kick reveal d1">Cloud Infrastructure Technology</div>
+    <div class="rule"></div>
+    <h1 class="reveal d2">Cloud <i>SQL</i><br>Playground</h1>
+    <div class="query reveal d3"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">playground</span>;<span class="caret"></span></div>
+    <p class="tagline reveal d4">ฝึกเขียนและรัน SQL บนเบราว์เซอร์ ไม่ต้องติดตั้งฐานข้อมูลในเครื่อง</p>
+    <div class="meta"><span>Serverless บน AWS · PostgreSQL 16</span><span>ทีม 6 คน</span></div>
+    <aside class="notes">เปิด: ชื่อโครงงาน ประโยคเดียวว่าคืออะไร · บอกว่าเป็น Serverless บน AWS ใช้ PostgreSQL 16 · ทีม 6 คน</aside>
+</section>
+
+<!-- ===== 02 PROBLEM ===== -->
+<section class="slide light" aria-label="ปัญหา">
+    <div class="chrome"><span>01 · ปัญหา</span><span>02 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">ก่อนฝึก <i>SQL</i> ต้องติดตั้งฐานข้อมูลก่อน</h2>
+    <div class="cols2">
+        <div class="reveal d2">
+            <div class="num">นักศึกษา</div>
+            <h3>ผลลัพธ์ไม่ตรงกันระหว่างเครื่อง</h3>
+            <p class="body">ติดตั้ง PostgreSQL หรือ MySQL เอง ระบบปฏิบัติการและเวอร์ชันต่างกัน</p>
+            <p class="body">นำเข้า dataset ตัวอย่างยากสำหรับมือใหม่</p>
+        </div>
+        <div class="reveal d3">
+            <div class="num">ผู้สอน</div>
+            <h3>เสียเวลาเตรียมสภาพแวดล้อมซ้ำ</h3>
+            <p class="body">เตรียมฐานข้อมูลให้นักศึกษาใหม่ทุกภาคการศึกษา</p>
+            <p class="body">ช่วยแก้ปัญหาสภาพแวดล้อมของแต่ละเครื่อง</p>
+        </div>
+    </div>
+    <aside class="notes">สองฝั่งของปัญหา: นักศึกษาติดตั้งเองแล้วผลไม่ตรงกัน · ผู้สอนเตรียมซ้ำทุกเทอม · ปิดด้วย: เวลาหมดไปกับการติดตั้ง ไม่ใช่การฝึก SQL</aside>
+</section>
+
+<!-- ===== 03 JOURNEY ===== -->
+<section class="slide dark" aria-label="ทางออก">
+    <div class="chrome"><span>02 · ทางออก</span><span>03 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">เปิดเบราว์เซอร์ ได้ฐานข้อมูล<i>ส่วนตัว</i>ทันที</h2>
+    <div class="steps">
+        <div class="step reveal d2"><div class="num">01</div><h3>เข้าสู่ระบบ</h3><p class="small">ล็อกอินแล้วได้ JWT</p></div>
+        <div class="step reveal d3"><div class="num">02</div><h3>สร้าง playground</h3><p class="small">schema และ role ของตัวเอง</p></div>
+        <div class="step reveal d4"><div class="num">03</div><h3>นำเข้า dataset</h3><p class="small">สามชุดตัวอย่าง พร้อมโจทย์ฝึก 30 ข้อ</p></div>
+        <div class="step reveal d4"><div class="num">04</div><h3>รัน SQL</h3><p class="small">Monaco editor ตัดที่ 10 วินาที</p></div>
+        <div class="step reveal d5"><div class="num">05</div><h3>ทบทวนผล</h3><p class="small">ประวัติ query และลิงก์แชร์</p></div>
+        <div class="step reveal d6"><div class="num">06</div><h3>เลิกใช้แล้วลบเอง</h3><p class="small">ออกแบบให้เก็บกวาดทุก 5 นาที</p></div>
+    </div>
+    <aside class="notes">เล่า 6 ขั้นตามลำดับ · ย้ำ: ได้ฐานข้อมูลส่วนตัว และระบบลบเองเมื่อเลิกใช้ · ตัวเลข: ตัดที่ 10 วินาที เก็บกวาดทุก 5 นาทีตามแบบ (บน AWS ตอนนี้ยังปิด schedule) · dataset มีสามชุด โจทย์ฝึก 30 ข้อ ระบบไม่ตรวจคำตอบ (บน AWS ยังเป็นรุ่นสองชุดจนกว่าจะ redeploy) ยังอัปโหลด CSV เองไม่ได้</aside>
+</section>
+
+<!-- ===== 04 ARCHITECTURE ===== -->
+<section class="slide light" aria-label="สถาปัตยกรรม">
+    <div class="chrome"><span>03 · ระบบจริงบน AWS</span><span>04 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1" style="font-size:72px">สถาปัตยกรรม <i>Serverless</i> ใน VPC</h2>
+    <p class="sub reveal d1" style="top:290px;font-size:30px">Router Lambda ตัวเดียวรับทุก route · POST /auth/login ออก JWT · route ที่ใช้ playground ต้องผ่าน authorizer</p>
+    <div class="arch">
+        <div class="band reveal d2">
+            <div class="band-label">เข้า</div>
+            <div class="node"><b>Browser</b><span>React + Monaco</span></div><div class="arrow">→</div>
+            <div class="node"><b>API Gateway</b><span>HTTP API</span></div><div class="arrow">→</div>
+            <div class="node hot"><b>Lambda Authorizer</b><span>ตรวจ JWT HS256</span></div>
+        </div>
+        <div class="band reveal d3">
+            <div class="band-label">ทำงาน</div>
+            <div class="node hot"><b>Router Lambda</b><span>อยู่ใน VPC</span></div><div class="arrow">→</div>
+            <div class="stores">
+                <div class="node"><b>RDS PostgreSQL 16</b></div>
+                <div class="node"><b>DynamoDB</b></div>
+                <div class="node"><b>Secrets Manager</b></div>
+                <div class="node"><b>S3 datasets</b></div>
+            </div>
+        </div>
+        <div class="band reveal d4">
+            <div class="band-label">เบื้องหลัง</div>
+            <div class="node"><b>EventBridge</b><span>rate(5 minutes)</span></div><div class="arrow">→</div>
+            <div class="node"><b>Cleanup Lambda</b><span>ลบ playground ที่หมดเวลา</span></div>
+        </div>
+    </div>
+    <aside class="notes">ไล่ 3 แถว: เข้า / ทำงาน / เบื้องหลัง · login, health และการอ่านลิงก์แชร์ไม่ต้องใช้ JWT · Router อยู่ใน VPC เพื่อคุยกับ RDS</aside>
+</section>
+
+<!-- ===== 05 CONCEPTS ===== -->
+<section class="slide dark" aria-label="แนวคิด Cloud">
+    <div class="chrome"><span>03 · แนวคิด Cloud</span><span>05 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">สองแนวคิดที่ระบบนี้<i>ใช้จริง</i></h2>
+    <div class="cols2 dk">
+        <div class="reveal d2">
+            <div class="num">On-demand provisioning</div>
+            <h3>สร้างเมื่อกดสร้าง ลบเมื่อเลิกใช้</h3>
+            <p class="body">ผู้ใช้แต่ละคนได้ schema และ role ใหม่ตามคำขอ ส่วน Lambda จ่ายตามจำนวนคำขอ ไม่มีเซิร์ฟเวอร์ให้ดูแล</p>
+            <span class="tag">POST /session</span>
+        </div>
+        <div class="reveal d3">
+            <div class="num">Event-driven</div>
+            <h3>ระบบเก็บกวาดตัวเองตามเวลา</h3>
+            <p class="body">EventBridge เรียก Cleanup Lambda ทุก 5 นาที เพื่อลบ playground ที่หมดเวลา โดยไม่ต้องมีใครสั่ง</p>
+            <span class="tag">rate(5 minutes)</span>
+        </div>
+    </div>
+    <aside class="notes">สองแนวคิดของวิชา: on-demand (POST /session สร้าง schema + role) · event-driven (EventBridge เรียก Cleanup ทุก 5 นาที)</aside>
+</section>
+
+<!-- ===== 06 ISOLATION ===== -->
+<section class="slide light" aria-label="การแยกผู้ใช้">
+    <div class="chrome"><span>04 · การแยกผู้ใช้</span><span>06 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">แยกผู้ใช้ที่ระดับ<i>ฐานข้อมูล</i></h2>
+    <div class="iso">
+        <div class="code reveal d2">
+<span class="k">CREATE SCHEMA</span> user_&lt;uid&gt;;<br>
+<span class="k">CREATE ROLE</span> r_&lt;uid&gt; <span class="k">LOGIN</span><br>
+&nbsp;&nbsp;<span class="k">CONNECTION LIMIT</span> 3;<br>
+<span class="k">ALTER ROLE</span> r_&lt;uid&gt;<br>
+&nbsp;&nbsp;<span class="k">SET</span> statement_timeout = <span class="s">'10s'</span>;<br>
+<span class="k">ALTER ROLE</span> r_&lt;uid&gt;<br>
+&nbsp;&nbsp;<span class="k">SET</span> search_path = user_&lt;uid&gt;;
+        </div>
+        <div class="pts">
+            <div class="reveal d3"><h3>หนึ่งคน หนึ่ง schema หนึ่ง role</h3><p class="small">uid ยาว 12 ตัวอักษรฐานสิบหก มาจาก JWT ที่ตรวจแล้ว ไม่รับจาก client</p></div>
+            <div class="reveal d4"><h3>รหัสผ่านอยู่ใน Secrets Manager</h3><p class="small">แยกต่อผู้ใช้ ไม่เก็บในโค้ดหรือฐานข้อมูลแอป</p></div>
+            <div class="reveal d5"><h3>ฐานข้อมูลกันอีกชั้น</h3><p class="small">ต่อให้การตรวจ SQL ฝั่งแอปพลาด สิทธิ์ของ role ยังจำกัดอยู่</p></div>
+        </div>
+    </div>
+    <aside class="notes">อ่าน SQL ทางซ้ายสั้นๆ · uid มาจาก JWT ที่ตรวจแล้ว ไม่รับจาก client · ฐานข้อมูลเป็นด่านสุดท้าย</aside>
+</section>
+
+<!-- ===== 07 DATA MODEL ===== -->
+<section class="slide dark" aria-label="โมเดลข้อมูล">
+    <div class="chrome"><span>04 · โมเดลข้อมูล</span><span>07 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1" style="font-size:72px">ข้อมูลของหนึ่งคนอยู่สามที่ ผูกด้วย <i>uid</i> เดียว</h2>
+    <div class="dm">
+        <div class="dm-col l reveal d2">
+            <div class="ent"><div class="ent-head"><span>DynamoDB · sqlpg-users</span><b>บัญชีผู้ใช้</b></div>
+                <div class="ent-body"><div class="key"><span># email</span><span></span></div><div><span>user_id</span><span>&lt;uid&gt; · 12 hex</span></div><div><span>password_hash</span><span>PBKDF2</span></div></div></div>
+            <div class="ent"><div class="ent-head"><span>DynamoDB · sqlpg-playgrounds</span><b>ลิงก์แชร์</b></div>
+                <div class="ent-body"><div class="key"><span># user_id</span><span>share#&lt;id&gt;</span></div><div class="ref"><span>created_by</span><span>&lt;uid&gt;</span></div><div><span>sql</span><span>คำสั่งที่แชร์</span></div></div></div>
+        </div>
+        <div class="ent root reveal d3"><div class="ent-head"><span>DynamoDB · sqlpg-playgrounds</span><b>Playground · หนึ่งรายการต่อคน</b></div>
+            <div class="ent-body"><div class="key"><span># user_id</span><span>&lt;uid&gt;</span></div><div class="ref"><span>schema_name</span><span>user_&lt;uid&gt;</span></div><div class="ref"><span>db_role</span><span>r_&lt;uid&gt;</span></div><div class="ref"><span>secret_name</span><span>sqlpg/pg/&lt;uid&gt;</span></div><div><span>status</span><span>CREATING · ACTIVE · DELETING</span></div><div><span>last_active_at</span><span>นับเวลา idle</span></div><div><span>query_history</span><span>30 รายการล่าสุด</span></div></div></div>
+        <div class="dm-col r reveal d4">
+            <div class="ent"><div class="ent-head"><span>Secrets Manager</span><b>Secret</b></div>
+                <div class="ent-body"><div class="key"><span># name</span><span>sqlpg/pg/&lt;uid&gt;</span></div><div><span>username</span><span>r_&lt;uid&gt;</span></div><div><span>password</span><span>สุ่มต่อผู้ใช้</span></div></div></div>
+            <div class="ent"><div class="ent-head"><span>PostgreSQL</span><b>Role</b></div>
+                <div class="ent-body"><div class="key"><span># rolname</span><span>r_&lt;uid&gt;</span></div><div><span>CONNECTION LIMIT</span><span>3</span></div><div><span>statement_timeout</span><span>10s</span></div></div></div>
+            <div class="ent"><div class="ent-head"><span>PostgreSQL</span><b>Schema</b></div>
+                <div class="ent-body"><div class="key"><span># nspname</span><span>user_&lt;uid&gt;</span></div><div><span>สิทธิ์ของ role</span><span>USAGE, CREATE</span></div></div></div>
+        </div>
+    </div>
+    <aside class="notes">ข้อมูลของผู้ใช้หนึ่งคนอยู่สามที่: DynamoDB, Secrets Manager, PostgreSQL · รายการ playground จดชื่อ schema, role และ secret · ทุกชื่อสร้างจาก uid ตัวเดียวกัน · ลิงก์แชร์อยู่ตารางเดียวกับ playground ใช้ key share#id</aside>
+</section>
+
+<!-- ===== 08 ISOLATION RESULT ===== -->
+<section class="slide light" aria-label="ผลตรวจ isolation">
+    <div class="chrome"><span>04 · ผลตรวจ isolation</span><span>08 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1" style="font-size:68px">ชุดตรวจ <i>isolation</i> 19 ข้อ: ผ่าน 18 อีก 1 เป็นข้อมูล</h2>
+    <div class="probe">
+        <div class="reveal d2">
+            <div class="pr head"><span></span><span></span><span>ในเครื่อง</span><span>RDS</span></div>
+            <div class="pr"><span class="id">P01</span><span class="what">สร้าง เขียน และอ่านตารางของตัวเองได้</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P02</span><span class="what">SELECT ข้ามผู้ใช้ถูกปฏิเสธ ทั้งสองทิศทาง<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P03</span><span class="what">แก้หรือลบตารางข้ามผู้ใช้ถูกปฏิเสธ<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P04</span><span class="what">สร้างตารางใน schema ของคนอื่นไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P05</span><span class="what">สร้างตารางใน schema public ไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P06</span><span class="what">สร้าง schema หรือ role เพิ่มไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P07</span><span class="what">ชี้ search_path ไปที่คนอื่นแล้วไม่ได้ข้อมูล<code>42P01</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P08</span><span class="what">role มี timeout 10s และ search_path ของตัวเอง</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P09</span><span class="what">query ยาวถูกตัดที่ 10 วินาที<code>57014</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P10</span><span class="what">connection ที่ 4 ของ role เดียวกันถูกปฏิเสธ<code>53300</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+        </div>
+        <div class="reveal d3">
+            <div class="pr head"><span></span><span></span><span>ในเครื่อง</span><span>RDS</span></div>
+            <div class="pr"><span class="id">P11</span><span class="what">เห็นชื่อ schema และตารางของคนอื่นใน catalog</span><span class="badge info">INFO</span><span class="badge info">INFO</span></div>
+            <div class="pr"><span class="id">P12</span><span class="what">หลายคำสั่งในคำขอเดียวถูกปฏิเสธ<code>42601</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P13</span><span class="what">limit ถูกตั้งใหม่ทุก connection</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P14</span><span class="what">ลบผู้ใช้ที่มีตาราง ลบซ้ำได้ คนอื่นข้อมูลครบ</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P15</span><span class="what">ลบผู้ใช้ที่มี large object และ default privileges</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P16</span><span class="what">ลบผู้ใช้ที่ถือสิทธิ์ที่คนอื่น grant ให้</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P17</span><span class="what">ลบผู้ใช้ที่มี session ค้างพร้อม temp table</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P18</span><span class="what">ลบผู้ใช้ที่ได้สิทธิ์ต่อเป็นทอดจากคนอื่น</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P19</span><span class="what">โค้ดผู้ใช้ปิด timeout ตอนวางแผนไม่ได้<code>57014</code></span><span class="badge pass">PASS</span><span class="badge none">ยังไม่รัน</span></div>
+        </div>
+    </div>
+    <p class="probe-note reveal d4"><b>ในเครื่อง:</b> PostgreSQL 16 ใน Docker, master ที่ไม่ใช่ superuser, รัน 14 ต.ค. 2026 · <b>RDS:</b> Person 1 รายงาน 13 ต.ค. ตอนชุดตรวจมี 18 ข้อ ทีมยังไม่ได้รันซ้ำเอง · เลขท้ายข้อคือ SQLSTATE · <b>P11:</b> เห็นชื่อ ไม่เห็นข้อมูลในตาราง</p>
+    <aside class="notes">ผู้ใช้สองคนลองข้ามไปหากัน: อ่าน แก้ สร้างตารางใน schema ของอีกคน ถูกปฏิเสธด้วย 42501 · P11 เป็นข้อมูล: เห็นชื่อ ไม่เห็นข้อมูล · คอลัมน์ RDS เป็นผลที่ Person 1 รายงาน ข้อ 19 ยังไม่ได้รันบน AWS</aside>
+</section>
+
+<!-- ===== 09 SECURITY ===== -->
+<section class="slide dark" aria-label="ความปลอดภัย">
+    <div class="chrome"><span>04 · ความปลอดภัย</span><span>09 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">กันสามชั้น ก่อนถึง<i>ข้อมูล</i></h2>
+    <div class="layers">
+        <div class="layer reveal d2"><div class="num">ชั้น 1</div><h3>Authorizer</h3>
+            <p class="body">ตรวจ JWT ทุก request และไม่เชื่อ header X-User-Id</p><span class="mono chip">alg=none → ปฏิเสธ</span></div>
+        <div class="layer reveal d3"><div class="num">ชั้น 2</div><h3>SQL guard</h3>
+            <p class="body">บล็อกคำสั่งอันตราย เช่น DROP DATABASE, GRANT, ALTER USER และรับครั้งละหนึ่งคำสั่ง</p><span class="mono chip">blocked → 403</span></div>
+        <div class="layer reveal d4"><div class="num">ชั้น 3</div><h3>ฐานข้อมูล</h3>
+            <p class="body">role แยกต่อผู้ใช้ จำกัด 3 การเชื่อมต่อ และตัดคำสั่งที่เกิน 10 วินาที</p><span class="mono chip">statement_timeout 10s</span></div>
+    </div>
+    <aside class="notes">สามชั้น: authorizer, SQL guard, ฐานข้อมูล · แต่ละชั้นไม่พึ่งชั้นก่อนหน้า</aside>
+</section>
+
+<!-- ===== 10 BUGS FOUND ===== -->
+<section class="slide light" aria-label="บั๊กที่ทดสอบเจอ">
+    <div class="chrome"><span>04 · ผลจากการทดสอบ</span><span>10 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">ทดสอบแล้วเจอช่องข้าม <i>timeout</i> สามจุด</h2>
+    <div class="bugs">
+        <div class="bug reveal d2">
+            <div class="num">จุดที่ 1</div>
+            <h3>ผู้ใช้ปลด timeout ของตัวเองได้</h3>
+            <p class="body">ผู้ใช้สั่ง ALTER ROLE ของตัวเองเพื่อเปลี่ยน statement_timeout ได้</p>
+            <div class="fix"><b>แก้</b><p class="small">บล็อก ALTER USER และตั้งค่าจำกัดใหม่ทุกครั้งที่เชื่อมต่อ</p></div>
+        </div>
+        <div class="bug reveal d3">
+            <div class="num">จุดที่ 2</div>
+            <h3>หลายคำสั่งในคำขอเดียว</h3>
+            <p class="body">ส่งหลายคำสั่งรวมกัน ทำให้การตรวจและการจำกัดเวลาไม่ครบทุกคำสั่ง</p>
+            <div class="fix"><b>แก้</b><p class="small">ใช้ extended protocol ซึ่งปฏิเสธหลายคำสั่ง (SQLSTATE 42601)</p></div>
+        </div>
+        <div class="bug reveal d4">
+            <div class="num">จุดที่ 3</div>
+            <h3>โค้ดผู้ใช้ปิด timeout ตอนวางแผน</h3>
+            <p class="body">ฟังก์ชัน IMMUTABLE ที่เรียก set_config ถูกรันตอนวางแผนคำสั่ง แล้วตัวจับเวลาถูกยกเลิก</p>
+            <div class="fix"><b>แก้</b><p class="small">ตั้ง timeout ใหม่ก่อนทุกคำสั่ง และรันด้วย PREPARE แล้ว EXECUTE</p></div>
+        </div>
+    </div>
+    <aside class="notes">บั๊กจริงที่เราเจอเอง 3 จุด และแก้ในโค้ดแล้ว · จุดขาย: ทดสอบจริง ไม่ใช่แค่ออกแบบ · จุดที่ 1 และ 2 อยู่บน Router ที่ deploy แล้ว จุดที่ 3 (PR #48) ต้อง redeploy ก่อน</aside>
+</section>
+
+<!-- ===== 11 EVIDENCE ===== -->
+<section class="slide dark" aria-label="หลักฐานการทดสอบ">
+    <div class="chrome"><span>05 · หลักฐาน</span><span>11 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">บอกชัดว่า<i>ทดสอบอะไร</i>ที่ไหนแล้ว</h2>
+    <div class="ev">
+        <div class="ev-row reveal d2"><div class="lv ok">รันในเครื่อง</div>
+            <div><p class="body">isolation probe 19 รายการบน PostgreSQL 16: 18 ผ่าน 1 เป็นข้อมูล</p><p class="small">backend unit tests 238 ข้อผ่าน</p></div></div>
+        <div class="ev-row reveal d3"><div class="lv rep">AWS · มีผู้รายงาน</div>
+            <div><p class="body">E2E 22 ขั้นผ่าน · live security 15 ข้อผ่าน · probe บน RDS 17 ผ่าน 1 เป็นข้อมูล</p><p class="small">Person 1 รายงาน 13 ต.ค. · security อีก 2 ข้อยังไม่ได้รัน · ทีมยังไม่ได้ตรวจซ้ำด้วยตัวเอง</p></div></div>
+        <div class="ev-row reveal d4"><div class="lv no">ยังไม่ได้รัน</div>
+            <div><p class="body">หน้าเว็บกับ API จริง · cleanup อัตโนมัติ · Router รุ่นล่าสุด</p><p class="small">รอ Learner Lab เปิด, redeploy Router และ deploy หน้าเว็บ</p></div></div>
+    </div>
+    <aside class="notes">แยก 3 ระดับให้ชัด: รันในเครื่อง / มีผู้รายงานบน AWS / ยังไม่ได้รัน · อย่าพูดเกินหลักฐาน</aside>
+</section>
+
+<!-- ===== 12 COST ===== -->
+<section class="slide light" aria-label="ต้นทุน">
+    <div class="chrome"><span>05 · ต้นทุนต่อเดือน</span><span>12 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">ประมาณการต้นทุน <i>50 / 100</i> คน</h2>
+    <div class="cost">
+        <div class="reveal d2"><div class="num">แกนหลัก</div><div class="big">$16.67<small> / $17.02</small></div><p class="small">RDS, Lambda, API Gateway และส่วนที่คิดไว้ตั้งแต่รอบแรก</p></div>
+        <div class="reveal d3"><div class="num">รวมส่วนที่ตกหล่น</div><div class="big">$31.96<small> / $32.89</small></div><p class="small">เพิ่ม DynamoDB, Secrets Manager API, CloudWatch และ VPC endpoint</p></div>
+        <div class="reveal d4"><div class="num">ถ้า poll ทุก 15 วินาที</div><div class="big">+$1.20<small> / +$2.40</small></div><p class="small">ส่วนใหญ่คือค่าเขียน lease ใน DynamoDB</p></div>
+    </div>
+    <p class="cost-note reveal d5">VPC endpoint ของ Secrets Manager คิด 2 AZ ตามแบบ = $14.60 ตอนนี้บัญชีจริงลดเหลือ 1 AZ ชั่วคราว (Person 1 แจ้ง) รวมจะเป็นราว $24.66 / $25.59 ทั้งหมดเป็นประมาณการ ไม่ใช่ใบแจ้งหนี้</p>
+    <aside class="notes">สามตัวเลข: แกนหลัก, รวมที่ตกหล่น, ผลของ polling · endpoint 2 AZ ตามแบบ ของจริงตอนนี้ 1 AZ · เป็นประมาณการ</aside>
+</section>
+
+<!-- ===== 13 LIMITS / NEXT ===== -->
+<section class="slide dark" aria-label="ข้อจำกัดและงานต่อ">
+    <div class="chrome"><span>06 · ข้อจำกัดและงานต่อ</span><span>13 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1">สิ่งที่ตัด และสิ่งที่<i>ต้องทำต่อ</i></h2>
+    <div class="cols2 dk">
+        <div class="reveal d2">
+            <div class="num">ตัดออก / ยังไม่ทำ</div>
+            <div class="li" style="margin-top:20px">AI Assistant: Bedrock ถูกบล็อกใน Learner Lab</div>
+            <div class="li">สมัครสมาชิกเอง: ใช้บัญชีทดลองที่สร้างไว้</div>
+            <div class="li">Multi-AZ ของ RDS: โค้ดสร้างแบบ Single-AZ</div>
+            <div class="li">อัปโหลด CSV ของผู้ใช้: มีแค่ presigned URL</div>
+        </div>
+        <div class="reveal d3">
+            <div class="num">ต่อไป</div>
+            <div class="li" style="margin-top:20px">Deploy หน้าเว็บ และรันชุดทดสอบ live ซ้ำบน Router รุ่นล่าสุด</div>
+            <div class="li">วัดขนาด item และปริมาณคำขอจริงใน DynamoDB</div>
+            <div class="li">เก็บหลักฐาน VPC endpoint และ RDS จริงเพื่อสรุปต้นทุน</div>
+        </div>
+    </div>
+    <aside class="notes">ซ้าย: สิ่งที่ตัดและเหตุผล (Bedrock ถูกบล็อก, อัปโหลด CSV ยังไม่มีการนำเข้า) · ขวา: งานที่ต้องทำเมื่อ Lab เปิด</aside>
+</section>
+
+<!-- ===== 14 THANKS ===== -->
+<section class="slide light thanks" aria-label="ขอบคุณ">
+    <div class="chrome"><span>Cloud SQL Playground</span><span>14 / 14</span></div><div class="chrome-rule"></div>
+    <h1 class="reveal d1">ขอบคุณ<i>ครับ</i></h1>
+    <p class="tagline reveal d2">ฝึก SQL ได้ทันที โดยไม่ต้องติดตั้งอะไร<br>ยินดีรับคำถามครับ</p>
+    <aside class="notes">สรุปประโยคเดียว แล้วเปิดรับคำถาม</aside>
+</section>
+
+</main>
+</div>
+
+<div class="progress" id="progress"></div>
+<div class="hint">← → / Space · N โน้ตผู้พูด · E แก้ไขข้อความ</div>
+<div class="edit-hotzone" id="hotzone"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)">แก้ไข (E)</button>
+
+<script>
+/* ===========================================
+   SLIDE PRESENTATION CONTROLLER
+   Keyboard, touch, wheel, stage scaling, progress bar
+   =========================================== */
+class SlidePresentation {
+    constructor() {
+        this.slides = document.querySelectorAll('.slide');
+        this.stage = document.getElementById('deckStage');
+        this.bar = document.getElementById('progress');
+        this.current = 0;
+        this.locked = false;
+        this.setupStageScale();
+        this.setupKeys();
+        this.setupTouch();
+        this.setupWheel();
+        const start = parseInt(location.hash.slice(1), 10);
+        this.show(Number.isFinite(start) ? start - 1 : 0);
+    }
+    /* Scale the whole 1920x1080 stage; letterbox, never reflow */
+    setupStageScale() {
+        const fit = () => {
+            const f = Math.min(innerWidth / 1920, innerHeight / 1080);
+            const x = (innerWidth - 1920 * f) / 2, y = (innerHeight - 1080 * f) / 2;
+            this.stage.style.transform = `translate(${x}px, ${y}px) scale(${f})`;
+        };
+        fit(); addEventListener('resize', fit);
+    }
+    setupKeys() {
+        document.addEventListener('keydown', (e) => {
+            if (document.body.classList.contains('editing')) return;
+            if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.show(this.current + 1); }
+            else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.show(this.current - 1); }
+            else if (e.key === 'Home') this.show(0);
+            else if (e.key === 'End') this.show(this.slides.length - 1);
+        });
+    }
+    setupTouch() {
+        let x0 = null;
+        document.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+        document.addEventListener('touchend', (e) => {
+            if (x0 === null) return;
+            const dx = e.changedTouches[0].clientX - x0;
+            if (Math.abs(dx) > 50) this.show(this.current + (dx < 0 ? 1 : -1));
+            x0 = null;
+        });
+    }
+    setupWheel() {
+        document.addEventListener('wheel', (e) => {
+            if (this.locked || Math.abs(e.deltaY) < 30) return;
+            this.locked = true; setTimeout(() => (this.locked = false), 700);
+            this.show(this.current + (e.deltaY > 0 ? 1 : -1));
+        }, { passive: true });
+    }
+    show(i) {
+        this.current = Math.max(0, Math.min(i, this.slides.length - 1));
+        this.slides.forEach((s, n) => {
+            s.classList.toggle('active', n === this.current);
+            s.classList.toggle('visible', n === this.current);
+        });
+        this.bar.style.transform = `scaleX(${(this.current + 1) / this.slides.length})`;
+        history.replaceState(null, '', '#' + (this.current + 1));
+    }
+}
+const deck = new SlidePresentation();
+
+/* ===========================================
+   INLINE EDITING: press E (or hover top-left) to edit text, Ctrl+S saves a copy
+   =========================================== */
+const editor = {
+    active: false,
+    sel: '.slide h1, .slide h2, .slide h3, .slide p, .slide .li, .slide .node b, .slide .node span',
+    toggle() {
+        this.active = !this.active;
+        document.body.classList.toggle('editing', this.active);
+        document.getElementById('editToggle').classList.toggle('active', this.active);
+        document.querySelectorAll(this.sel).forEach(el => {
+            if (this.active) el.setAttribute('contenteditable', 'true'); else el.removeAttribute('contenteditable');
+        });
+    },
+    save() {
+        const wasActive = this.active; if (wasActive) this.toggle();
+        const html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+        a.download = 'cloud-sql-playground-edited.html'; a.click();
+        if (wasActive) this.toggle();
+    }
+};
+const hz = document.getElementById('hotzone'), tg = document.getElementById('editToggle');
+let hideT = null;
+const hold = () => { clearTimeout(hideT); tg.classList.add('show'); };
+const release = () => { hideT = setTimeout(() => { if (!editor.active) tg.classList.remove('show'); }, 400); };
+hz.addEventListener('mouseenter', hold); hz.addEventListener('mouseleave', release);
+tg.addEventListener('mouseenter', () => clearTimeout(hideT)); tg.addEventListener('mouseleave', release);
+tg.addEventListener('click', () => editor.toggle());
+hz.addEventListener('click', () => editor.toggle());
+document.addEventListener('keydown', (e) => {
+    const typing = e.target && e.target.getAttribute && e.target.getAttribute('contenteditable') === 'true';
+    if ((e.key === 'e' || e.key === 'E') && !typing) editor.toggle();
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); editor.save(); }
+    if (e.key === 'Escape' && editor.active) editor.toggle();
+    if ((e.key === 'n' || e.key === 'N') && !typing && !editor.active) document.body.classList.toggle('show-notes');
+});
+</script>
+</body>
+</html>

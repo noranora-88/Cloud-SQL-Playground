@@ -1,0 +1,103 @@
+import { test, expect } from '@playwright/test'
+
+async function provision(page) {
+  await page.goto('/login')
+  await page.getByLabel('อีเมล', { exact: true }).fill('student1@test.com')
+  await page.getByLabel('รหัสผ่าน', { exact: true }).fill('Demo#2026')
+  await page.getByRole('button', { name: 'เข้าสู่ระบบ', exact: true }).click()
+  await page.getByRole('button', { name: 'สร้าง Playground', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'นำเข้า', exact: true })).toBeEnabled()
+  await page.getByRole('button', { name: 'นำเข้า', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'รัน SQL', exact: true })).toBeEnabled()
+}
+
+test.beforeEach(async ({ context }) => {
+  await context.route('**/*', route => {
+    const url = new URL(route.request().url())
+    return url.hostname === '127.0.0.1' || (url.protocol === 'blob:' && url.pathname.startsWith('http://127.0.0.1:4173/')) ? route.continue() : route.abort()
+  })
+})
+
+test('short laptop shows the active exercise, query and first result together', async ({ page }) => {
+  await page.setViewportSize({ width: 1265, height: 712 })
+  await provision(page)
+  await page.getByRole('tab', { name: /โจทย์ฝึก/ }).click()
+  await page.locator('#exercises-panel li.exercise').first().getByRole('button', { name: /^เริ่มทำข้อนี้/ }).click()
+  const editor = page.locator('.monaco-editor textarea.inputarea')
+  await expect(editor).toBeFocused()
+  await page.keyboard.press('ControlOrMeta+Enter')
+  await expect(page.getByRole('region', { name: 'ผลลัพธ์ query' }).locator('tbody tr')).toHaveCount(3)
+  await page.screenshot({ path: test.info().outputPath('short-laptop.png'), fullPage: true })
+  const query = await page.locator('.query-panel').boundingBox()
+  const data = await page.locator('.data-panel').boundingBox()
+  expect(query.x + query.width).toBeLessThanOrEqual(data.x)
+  await expect(page.getByRole('region', { name: 'โจทย์ที่กำลังทำ' })).toBeInViewport({ ratio: 1 })
+  await expect(editor).toBeInViewport()
+  await expect(page.getByRole('cell', { name: 'Anan', exact: true })).toBeInViewport({ ratio: 1 })
+  await expect(editor).toBeFocused()
+  await page.screenshot({ path: test.info().outputPath('short-laptop-viewport.png') })
+})
+
+test('editor expansion is keyboard operable and preserves draft and undo across resizing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await provision(page)
+  const editor = page.locator('.monaco-editor textarea.inputarea')
+  await editor.focus()
+  await page.keyboard.press('ControlOrMeta+End')
+  await page.keyboard.insertText(' -- ร่าง🙂')
+  const draft = () => page.evaluate(() => sessionStorage.getItem('sqlpg_draft_0123456789ab'))
+  const fullDraft = 'SELECT * FROM students LIMIT 5; -- ร่าง🙂'
+  await expect.poll(draft).toBe(fullDraft)
+  // Composition may create multiple undo groups. Establish the browser's actual baseline before resizing.
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect.poll(draft).not.toBe(fullDraft)
+  const undone = await draft()
+  await page.keyboard.press('ControlOrMeta+Shift+Z')
+  await expect.poll(draft).toBe(fullDraft)
+  const before = await page.locator('.monaco').boundingBox()
+  const expand = page.getByRole('button', { name: 'ขยายพื้นที่ SQL', exact: true })
+  await expand.focus()
+  await page.keyboard.press('Enter')
+  const collapse = page.getByRole('button', { name: 'ย่อพื้นที่ SQL', exact: true })
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true')
+  expect((await page.locator('.monaco').boundingBox()).height).toBeGreaterThan(before.height + 100)
+  await page.setViewportSize({ width: 768, height: 800 })
+  await collapse.focus()
+  await page.keyboard.press('Space')
+  await expect(expand).toHaveAttribute('aria-expanded', 'false')
+  await editor.focus()
+  await page.keyboard.press('ControlOrMeta+Z')
+  await expect.poll(draft).toBe(undone)
+  await page.setViewportSize({ width: 1265, height: 240 })
+  await expand.click()
+  expect((await page.locator('.monaco').boundingBox()).height).toBeGreaterThanOrEqual(240)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+for (const width of [320, 768, 1024, 1440]) {
+  test(`workbench reflows and reveals results without moving editor focus at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 })
+    await provision(page)
+    const editor = page.locator('.monaco-editor textarea.inputarea')
+    await editor.focus()
+    await page.keyboard.press('ControlOrMeta+Enter')
+    await expect(page.getByRole('cell', { name: 'Anan', exact: true })).toBeVisible()
+    await expect(page.getByRole('cell', { name: 'Anan', exact: true })).toBeInViewport({ ratio: 1 })
+    await expect(editor).toBeFocused()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const query = await page.locator('.query-panel').boundingBox()
+    const data = await page.locator('.data-panel').boundingBox()
+    if (width >= 1200) expect(query.x + query.width).toBeLessThanOrEqual(data.x)
+    else expect(data.y).toBeGreaterThan(query.y)
+    await page.screenshot({ path: test.info().outputPath(`workbench-${width}.png`), fullPage: true })
+  })
+}
+
+test('very short desktop rail keeps logout reachable by local scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 1265, height: 360 })
+  await provision(page)
+  const logout = page.getByRole('button', { name: 'ออกจากระบบ', exact: true })
+  await logout.focus()
+  await expect(logout).toBeInViewport({ ratio: 1 })
+  await expect(page.locator('.app-rail')).toHaveCSS('overflow-y', 'auto')
+})

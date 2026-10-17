@@ -1,0 +1,173 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Cloud SQL Playground - Private-only VPC with S3 & DynamoDB Endpoints'
+
+Parameters:
+  VpcCIDR:
+    Description: CIDR block for VPC
+    Type: String
+    Default: 10.0.0.0/16
+
+Resources:
+  # ==========================================
+  # 1. VPC Core (DNS Enabled)
+  # ==========================================
+  PlaygroundVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: !Ref VpcCIDR
+      EnableDnsHostnames: true
+      EnableDnsSupport: true
+      Tags:
+        - Key: Name
+          Value: sql-playground-vpc
+
+  # ==========================================
+  # 2. Private Subnets (Multi-AZ)
+  # ==========================================
+  PrivateSubnetAZA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref PlaygroundVPC
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: sql-private-subnet-a
+
+  PrivateSubnetAZB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref PlaygroundVPC
+      CidrBlock: 10.0.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: sql-private-subnet-b
+
+  # ==========================================
+  # 3. Route Table
+  # ==========================================
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref PlaygroundVPC
+      Tags:
+        - Key: Name
+          Value: sql-private-rt
+
+  PrivateSubnetAZAAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetAZA
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnetAZBAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetAZB
+      RouteTableId: !Ref PrivateRouteTable
+
+  # ==========================================
+  # 4. S3 Gateway Endpoint (Free)
+  # ==========================================
+  S3Endpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref PlaygroundVPC
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.s3'
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !Ref PrivateRouteTable
+
+  # ==========================================
+  # 5. DynamoDB Gateway Endpoint (Free - เพิ่มใหม่)
+  # ==========================================
+  DynamoDBEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref PlaygroundVPC
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.dynamodb'
+      VpcEndpointType: Gateway
+      RouteTableIds:
+        - !Ref PrivateRouteTable
+
+  # ==========================================
+  # 6. Security Groups
+  # ==========================================
+  LambdaSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: 'Security group for Lambda functions'
+      VpcId: !Ref PlaygroundVPC
+      SecurityGroupEgress:
+        - IpProtocol: -1
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: sg-sql-lambda
+
+  LambdaSelfHttpsIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref LambdaSecurityGroup
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      SourceSecurityGroupId: !Ref LambdaSecurityGroup
+      Description: 'Allow HTTPS traffic to Interface VPC Endpoints from Lambda SG'
+
+  AuroraSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: 'Security group for Aurora PostgreSQL cluster'
+      VpcId: !Ref PlaygroundVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 5432
+          ToPort: 5432
+          SourceSecurityGroupId: !Ref LambdaSecurityGroup
+          Description: 'Allow Postgres traffic only from Lambda SG'
+      Tags:
+        - Key: Name
+          Value: sg-sql-aurora
+
+  # ==========================================
+  # 7. Secrets Manager Interface VPC Endpoint
+  # ==========================================
+  SecretsManagerEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcId: !Ref PlaygroundVPC
+      ServiceName: !Sub 'com.amazonaws.${AWS::Region}.secretsmanager'
+      VpcEndpointType: Interface
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - !Ref PrivateSubnetAZA
+        - !Ref PrivateSubnetAZB
+      SecurityGroupIds:
+        - !Ref LambdaSecurityGroup
+      Tags:
+        - Key: Name
+          Value: vpce-secretsmanager
+
+Outputs:
+  VpcId:
+    Description: VPC ID
+    Value: !Ref PlaygroundVPC
+  PrivateSubnetA:
+    Description: Private Subnet A (AZ-a for Aurora & Lambda)
+    Value: !Ref PrivateSubnetAZA
+  PrivateSubnetB:
+    Description: Private Subnet B (AZ-b for Aurora & Lambda)
+    Value: !Ref PrivateSubnetAZB
+  LambdaSecurityGroupId:
+    Description: Security Group ID for Lambda
+    Value: !Ref LambdaSecurityGroup
+  AuroraSecurityGroupId:
+    Description: Security Group ID for Aurora
+    Value: !Ref AuroraSecurityGroup
+  SecretsManagerEndpointId:
+    Description: VPC Endpoint ID for Secrets Manager
+    Value: !Ref SecretsManagerEndpoint

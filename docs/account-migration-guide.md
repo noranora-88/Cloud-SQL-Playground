@@ -1,0 +1,134 @@
+# Account Migration & One-Click Setup Guide
+
+This guide describes how to replicate and provision the complete **Cloud SQL Playground** infrastructure and application stack from scratch onto a fresh **AWS Account** (such as an AWS Academy Learner Lab) using an automated setup script.
+
+---
+
+## 1. System Architecture
+
+The automated setup provisions a private, secure multi-tenant environment using standard **Amazon RDS PostgreSQL (db.t3.micro)** (not Aurora, staying within Learner Lab budget and quota limits):
+
+```mermaid
+flowchart TD
+    Client["Client / Web Frontend / E2E Runner"] -->|HTTP API Request| APIGW["API Gateway (HTTP API v2)"]
+    
+    subgraph Auth ["Authentication & Routing"]
+        APIGW -->|Request Authorizer| Auth["JwtLambdaAuthorizer\n(test-infra-lambda)"]
+        APIGW -->|Proxy Integration| Router["test-infra-lambda\n(app.py Router)"]
+    end
+
+    subgraph VPC ["Private VPC (sql-playground-vpc)"]
+        Router -->|Port 5432| RDS["RDS PostgreSQL (db.t3.micro)\nInstance: sqlpg-postgres\nDB: playground"]
+        Cleanup["Lambda: sqlpg-cleanup\n(DRY_RUN=true)"] -->|Cascade Drop| RDS
+        VPCE_SM["Secrets Manager VPCE\n(Interface Endpoint)"] --- Router
+        VPCE_SM --- Cleanup
+    end
+    
+    EventBridge["EventBridge Scheduler\n(sqlpg-cleanup-every-5min)"] -.->|Rate 5 min| Cleanup
+    
+    Router -->|Auth & History| DDB["DynamoDB Tables\n(users, playgrounds, shares, history)"]
+    Router -->|Secrets Lookup| SM["AWS Secrets Manager\n(master-credentials, jwt-secret)"]
+    Router -->|Presigned URLs & Datasets| S3["S3 Bucket\n(sqlpg-data-2026-account_id)"]
+```
+
+---
+
+## 2. Prerequisites
+
+1. **Local Tooling:**
+   * Python 3.12 (or 3.11+)
+   * AWS CLI v2 (`aws --version`)
+   * Git (`git --version`)
+2. **Repository Setup:**
+   ```bash
+   git clone https://github.com/dewdew978/Cloud-AWS.git
+   cd Cloud-AWS
+   git checkout feature/account-migration-script
+   ```
+3. **AWS Credentials for Target Account:**
+   * In your AWS Academy / Vocareum Learner Lab, navigate to **AWS Details** -> click **Show** next to AWS CLI.
+   * Paste the temporary credentials into `~/.aws/credentials` (on Windows: `C:\Users\<username>\.aws\credentials`):
+     ```ini
+     [default]
+     aws_access_key_id = ASIA...
+     aws_secret_access_key = ...
+     aws_session_token = IQoJ...
+     ```
+   * Confirm credentials are active:
+     ```bash
+     aws sts get-caller-identity
+     ```
+
+---
+
+## 3. One-Click Automated Setup
+
+From the repository root, run the setup script:
+
+```bash
+python scripts/setup_new_account.py
+```
+
+### Optional Arguments:
+* `--region <region>`: Specify target AWS region (default: `us-east-1`).
+* `--skip-rds-wait`: Launch RDS asynchronously. The script stores the generated master password in Secrets Manager before creating the instance, then halts before deploying database-dependent Lambdas until the instance receives an active endpoint address. Re-run without the flag to continue; the stored password is reused.
+* `--reset-master-password`: Only for an existing `sqlpg-postgres` whose `sqlpg/master-credentials` secret has no password. Sets the instance's master password to the stored (or a new) value. Without it the script stops with an error instead of guessing.
+
+---
+
+## 4. Resources Provisioned
+
+The automation provisions the following resources:
+
+| Layer | Resources Provisioned | Notes |
+|---|---|---|
+| **Networking** | VPC, 2 Private Subnets, Route Table, S3/DynamoDB Gateway Endpoints, Secrets Manager Interface Endpoint | Managed via `infra/vpc-core.yaml` CloudFormation |
+| **Security** | `LambdaSecurityGroup` (HTTPS port 443 ingress), `AuroraSecurityGroup` (Port 5432 ingress from Lambda SG) | Strict security group isolation |
+| **Secrets Manager** | `jwt-secret` (cryptographically random signing key), `sqlpg/master-credentials` (RDS host, port, credentials) | Preserves existing secrets on re-run |
+| **Database** | Amazon RDS PostgreSQL (`sqlpg-postgres`), Engine 16, Class `db.t3.micro`, Storage 20GB gp2 | Private-only, within Learner Lab limits |
+| **DynamoDB** | `sqlpg-users`, `sqlpg-playgrounds`, `sqlpg-shares`, `sqlpg-query-history` (On-Demand billing) | Automatically seeds 4 demo users (`student1-3`, `admin`) with default password `Demo#2026` |
+| **S3 Storage** | `sqlpg-data-2026-<account_id>` | Uploads the three CSV datasets (`school`, `shop`, `company`) under `datasets/v2/<id>/` |
+| **Serverless** | `test-infra-lambda` (Router, 128MB, 15s timeout), `sqlpg-cleanup` (Cleanup, 256MB, 120s timeout) | Packaged with dependencies (`pg8000`, `PyJWT`) in VPC |
+| **API Gateway** | HTTP API v2 (`sqlpg-http-api`), `JwtLambdaAuthorizer` (REQUEST authorizer with simple responses), explicit routes according to `docs/api.md` | CORS enabled for `*` |
+| **EventBridge** | Rule `sqlpg-cleanup-every-5min` targeting `sqlpg-cleanup` | Disabled by default (`DISABLED`) for cost and safety |
+
+---
+
+## 5. Verification
+
+Upon completion, the setup script prints the deployed API Gateway endpoint:
+
+```text
+=================================================================
+      ✅ PROVISIONING COMPLETE & SYSTEM READY FOR USE!           
+=================================================================
+
+📌 API Gateway Base URL : https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com
+📌 RDS Database Endpoint: sqlpg-postgres.xxxxxxxxxxxx.us-east-1.rds.amazonaws.com
+📌 S3 Data Bucket       : sqlpg-data-2026-xxxxxxxxxxxx
+📌 Router Lambda        : test-infra-lambda
+📌 Cleanup Lambda       : sqlpg-cleanup (DRY_RUN=true, Schedule=DISABLED)
+```
+
+Run the live end-to-end verification suite against the new API endpoint:
+
+```bash
+python tests/run_live_e2e.py --base-url https://xxxxxxxxxx.execute-api.us-east-1.amazonaws.com --run
+```
+
+The runner has no default credentials and exits with an error unless `E2E_EMAIL` and `E2E_PASSWORD` are set. Use a dedicated demo account (the seeded accounts are listed in section 4) and set both variables in your shell first. The run creates, resets and deletes that account's playground and leaves a share snapshot.
+
+---
+
+## 6. Cost Optimization & Cleanup
+
+To preserve AWS Learner Lab credits after testing:
+
+* **Stop RDS PostgreSQL instance:**
+  ```bash
+  aws rds stop-db-instance --db-instance-identifier sqlpg-postgres
+  ```
+* **Restart when needed:**
+  ```bash
+  aws rds start-db-instance --db-instance-identifier sqlpg-postgres
+  ```

@@ -1,0 +1,61 @@
+customer_id,name,city,signup_date
+1,Anan Saetang,Bangkok,2023-07-01
+2,Mali Phromma,Chiang Mai,2023-07-10
+3,Dao Phromma,Khon Kaen,2023-07-19
+4,Anan Boonmee,Phuket,2023-07-28
+5,Gan Prasert,Hat Yai,2023-08-06
+6,Wit Wongsa,Nakhon Ratchasima,2023-08-15
+7,Dao Ruangrit,Bangkok,2023-08-24
+8,Kanya Namwong,Chiang Mai,2023-09-02
+9,Rung Jantra,Khon Kaen,2023-09-11
+10,Nop Namwong,Phuket,2023-09-20
+11,Kanya Meesuk,Hat Yai,2023-09-29
+12,Itt Chaiyo,Nakhon Ratchasima,2023-10-08
+13,Itt Namwong,Bangkok,2023-10-17
+14,Benja Thongdee,Chiang Mai,2023-10-26
+15,Itt Thongdee,Khon Kaen,2023-11-04
+16,Chai Boonmee,Phuket,2023-11-13
+17,Rung Chaiyo,Hat Yai,2023-11-22
+18,Tida Prasert,Nakhon Ratchasima,2023-12-01
+19,Wit Meesuk,Bangkok,2023-12-10
+20,Rung Thongdee,Chiang Mai,2023-12-19
+21,Hathai Phromma,Khon Kaen,2023-12-28
+22,Ekk Namwong,Phuket,2024-01-06
+23,Wit Namwong,Hat Yai,2024-01-15
+24,Anan Intara,Nakhon Ratchasima,2024-01-24
+25,Somchai Chaiyo,Bangkok,2024-02-02
+26,Mali Boonmee,Chiang Mai,2024-02-11
+27,Mali Chaiyo,Khon Kaen,2024-02-20
+28,Fah Intara,Phuket,2024-02-29
+29,Lek Kittisak,Hat Yai,2024-03-09
+30,Dao Srisawat,Nakhon Ratchasima,2024-03-18
+31,Chai Namwong,Bangkok,2024-03-27
+32,Tida Phromma,Chiang Mai,2024-04-05
+33,Jira Saetang,Khon Kaen,2024-04-14
+34,Tida Namwong,Phuket,2024-04-23
+35,Benja Jantra,Hat Yai,2024-05-02
+36,Rung Ruangrit,Nakhon Ratchasima,2024-05-11
+37,Itt Sukjai,Bangkok,2024-05-20
+38,Ekk Chaiyo,Chiang Mai,2024-05-29
+39,Somchai Phromma,Khon Kaen,2024-06-07
+40,Kanya Phromma,Phuket,2024-06-16
+41,Nop Jantra,Hat Yai,2024-06-25
+42,Mali Saetang,Nakhon Ratchasima,2024-07-04
+43,Jira Jantra,Bangkok,2024-07-13
+44,Somchai Srisawat,Chiang Mai,2024-07-22
+45,Lek Meesuk,Khon Kaen,2024-07-31
+46,Mali Wongsa,Phuket,2024-08-09
+47,Gan Phromma,Hat Yai,2024-08-18
+48,Gan Chaiyo,Nakhon Ratchasima,2024-08-27
+49,Chai Thongdee,Bangkok,2024-09-05
+50,Lek Chaiyo,Chiang Mai,2024-09-14
+51,Pim Jantra,Khon Kaen,2024-09-23
+52,Benja Prasert,Phuket,2024-10-02
+53,Gan Jantra,Hat Yai,2024-10-11
+54,Jira Namwong,Nakhon Ratchasima,2024-10-20
+55,Benja Ruangrit,Bangkok,2024-10-29
+56,Lek Wongsa,Chiang Mai,2024-11-07
+57,Tida Intara,Khon Kaen,2024-11-16
+58,Tida Thongdee,Phuket,2024-11-25
+59,Wit Phromma,Hat Yai,2024-12-04
+60,Fah Saetang,Nakhon Ratchasima,2024-12-13

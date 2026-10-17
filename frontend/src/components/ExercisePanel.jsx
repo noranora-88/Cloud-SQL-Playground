@@ -1,0 +1,34 @@
+import { exercisesOf, groupByLevel, isImported } from '../lib/exercises.js'
+
+// The practice exercises of the selected dataset. Answers are not checked: the user runs their own
+// SQL, compares it with the solution, and ticks "done" themselves. The page owns the done marks and
+// the exercise being worked on, because it shows that exercise above the editor as well.
+export default function ExercisePanel({ dataset, metadata, done, activeId, mock, onToggleDone, onStart, onUse }) {
+  const exercises = exercisesOf(dataset)
+  if (!exercises.length) return <p className="muted">ชุดข้อมูลนี้ยังไม่มีโจทย์ฝึก</p>
+  return (
+    <div className="exercises">
+      <p className="small muted">“ทำแล้ว” เป็นเครื่องหมายที่คุณเลือกเอง ระบบไม่ได้ตรวจหรือให้คะแนน SQL</p>
+      {mock && <p className="small idle-warning">โหมด mock รันได้เฉพาะ SELECT 1 และ SELECT * FROM &lt;table&gt; เฉลยข้ออื่นจะรันไม่ผ่านในโหมดนี้</p>}
+      {!isImported(dataset, metadata) && <p className="small idle-warning" role="status">ยังไม่ได้นำเข้าชุด {dataset.name} กด “นำเข้า” ก่อนรันเฉลย</p>}
+      {groupByLevel(exercises).map((group) => <section key={group.level}>
+        <h3>{group.label} <span className="muted small">({group.items.length} ข้อ)</span></h3>
+        <ol>{group.items.map((exercise) => <li key={exercise.id} className={['exercise', done.has(exercise.id) && 'done', exercise.id === activeId && 'active'].filter(Boolean).join(' ')}>
+          <div className="exercise-head">
+            <h4>{exercise.title}</h4>
+            <label className="inline small"><input type="checkbox" checked={done.has(exercise.id)} aria-label={`ทำแล้ว: ${exercise.title}`}
+              onChange={() => onToggleDone(exercise.id)} /> ทำแล้ว</label>
+          </div>
+          <p>{exercise.prompt}</p>
+          {exercise.skills.length > 0 && <p className="skills">{exercise.skills.map((skill) => <span key={skill} className="skill">{skill}</span>)}</p>}
+          {exercise.hint && <details><summary>ดูคำใบ้</summary><p className="small">{exercise.hint}</p></details>}
+          <details><summary>ดูเฉลย</summary><pre className="solution">{exercise.solution}</pre></details>
+          <div className="exercise-actions">
+            <button aria-label={`เริ่มทำข้อนี้: ${exercise.title}`} onClick={() => onStart(exercise)}>เริ่มทำข้อนี้</button>
+            <button className="secondary" aria-label={`ใส่เฉลยลง editor: ${exercise.title}`} onClick={() => onUse(exercise)}>ใส่เฉลยลง editor</button>
+          </div>
+        </li>)}</ol>
+      </section>)}
+    </div>
+  )
+}

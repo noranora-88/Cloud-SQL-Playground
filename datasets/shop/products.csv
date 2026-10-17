@@ -1,0 +1,41 @@
+product_id,product_name,category,price,in_stock
+1,Notebook,Stationery,308.00,true
+2,Pen Set,Stationery,1606.50,true
+3,Sticky Notes,Stationery,1234.50,true
+4,Desk Organizer,Stationery,1631.50,false
+5,Marker Pack,Stationery,346.50,true
+6,Planner,Stationery,238.50,true
+7,Stapler,Stationery,370.50,true
+8,Paper Ream,Stationery,654.00,true
+9,Desk Lamp,Home,806.00,false
+10,Floor Mat,Home,2484.00,true
+11,Storage Box,Home,525.50,true
+12,Wall Clock,Home,165.50,false
+13,Cushion,Home,2818.50,true
+14,Laundry Basket,Home,2764.50,true
+15,Photo Frame,Home,804.00,false
+16,Curtain Set,Home,1055.50,false
+17,USB Cable,Electronics,1550.50,true
+18,Wireless Mouse,Electronics,1864.50,false
+19,Keyboard,Electronics,1748.00,false
+20,Power Bank,Electronics,2222.50,true
+21,Webcam,Electronics,2056.50,true
+22,Bluetooth Speaker,Electronics,258.50,true
+23,Earbuds,Electronics,1237.00,true
+24,Phone Stand,Electronics,1654.00,true
+25,Water Bottle,Kitchen,1066.50,true
+26,Lunch Box,Kitchen,2925.00,true
+27,Frying Pan,Kitchen,1762.00,true
+28,Knife Set,Kitchen,2496.00,true
+29,Cutting Board,Kitchen,1159.50,true
+30,Coffee Mug,Kitchen,879.50,true
+31,Rice Cooker,Kitchen,1803.50,true
+32,Kettle,Kitchen,989.50,false
+33,Yoga Mat,Sports,1462.50,true
+34,Jump Rope,Sports,2402.50,true
+35,Dumbbell Pair,Sports,975.00,true
+36,Football,Sports,1072.00,true
+37,Badminton Racket,Sports,865.50,true
+38,Running Belt,Sports,2275.50,true
+39,Swim Goggles,Sports,842.50,true
+40,Gym Towel,Sports,712.00,true

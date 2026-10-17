@@ -1,0 +1,26 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: localdev
+      POSTGRES_DB: playground
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d playground"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres_data:
+
+# หน้าที่ของแต่ละส่วนใน docker-compose.yml
+# image — ใช้ PostgreSQL เวอร์ชัน 16 ตามคู่มือทีม
+# environment — สร้างบัญชีและ database playground; รหัสนี้ใช้สำหรับ local เท่านั้น
+# ports — เปิดให้เครื่องคุณเชื่อมต่อผ่าน port 5432
+# volumes — เก็บข้อมูลไว้เมื่อหยุดหรือสร้าง container ใหม่
+# healthcheck — ตรวจว่าฐานข้อมูลพร้อมรับ connection หรือยัง

@@ -1,0 +1,21 @@
+course_code,title,credits,department,instructor_id
+CS101,Programming Fundamentals,3,Computer Science,1
+CS201,Data Structures,3,Computer Science,5
+CS301,Database Systems,4,Computer Science,9
+CS401,Operating Systems,3,Computer Science,1
+CS501,Computer Networks,2,Computer Science,5
+BA101,Business Statistics,3,Business Analytics,2
+BA201,Data Visualization,3,Business Analytics,6
+BA301,Marketing Analytics,4,Business Analytics,10
+BA401,Decision Models,3,Business Analytics,2
+BA501,Forecasting,2,Business Analytics,6
+MA101,Calculus I,3,Mathematics,3
+MA201,Linear Algebra,3,Mathematics,7
+MA301,Probability,4,Mathematics,11
+MA401,Discrete Mathematics,3,Mathematics,3
+MA501,Numerical Methods,2,Mathematics,
+IS101,Systems Analysis,3,Information Systems,4
+IS201,IT Project Management,3,Information Systems,8
+IS301,Information Security,4,Information Systems,12
+IS401,Enterprise Systems,3,Information Systems,4
+IS501,Cloud Computing,2,Information Systems,

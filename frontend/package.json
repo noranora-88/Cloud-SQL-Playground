@@ -1,0 +1,38 @@
+{
+  "name": "cloud-sql-playground-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "postbuild": "node scripts/check-bundle-budget.mjs",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:browser": "playwright test",
+    "test:browser:production": "playwright test --config playwright.production.config.js",
+    "check:bundle": "node scripts/check-bundle-budget.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/noto-sans-thai": "5.3.0",
+    "@monaco-editor/react": "^4.7.0",
+    "monaco-editor": "0.57.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.0.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@vitejs/plugin-react": "^5.0.0",
+    "terser": "^5.51.2",
+    "vite": "^7.0.0",
+    "vitest": "^5.0.3"
+  },
+  "overrides": {
+    "dompurify": "3.4.16"
+  }
+}

@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" role="img" aria-labelledby="title description">
+  <title id="title">Cloud SQL Playground</title>
+  <desc id="description">A SQL terminal sends an animated request through API Gateway and Lambda to PostgreSQL.</desc>
+  <style>
+    <![CDATA[
+      .flow { stroke-dasharray: 8 12; animation: stream 1.4s linear infinite; }
+      .cursor { animation: blink 1s steps(1) infinite; }
+      .pulse { animation: glow 2.5s ease-in-out infinite; }
+      .pulse-delay { animation-delay: .8s; }
+      .pulse-late { animation-delay: 1.6s; }
+      @keyframes stream { to { stroke-dashoffset: -40; } }
+      @keyframes blink { 50% { opacity: 0; } }
+      @keyframes glow { 50% { opacity: .45; } }
+      @media (prefers-reduced-motion: reduce) {
+        .flow, .cursor, .pulse { animation: none; }
+      }
+    ]]>
+  </style>
+  <defs>
+    <linearGradient id="background" x2="1" y2="1">
+      <stop offset="0" stop-color="#091725"/>
+      <stop offset="1" stop-color="#123047"/>
+    </linearGradient>
+    <linearGradient id="accent" x2="1" y2="0">
+      <stop offset="0" stop-color="#5ce3d0"/>
+      <stop offset="1" stop-color="#56a7ff"/>
+    </linearGradient>
+    <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse">
+      <path d="M 30 0 H 0 V 30" fill="none" stroke="#77a5c0" stroke-opacity=".1"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="400" rx="24" fill="url(#background)"/>
+  <rect width="1200" height="400" rx="24" fill="url(#grid)"/>
+  <path d="M 0 399 H 1200" stroke="url(#accent)" stroke-width="3"/>
+
+  <rect x="48" y="35" width="8" height="48" rx="4" fill="#5ce3d0"/>
+  <text x="74" y="65" fill="#f2f8ff" font-family="Arial, sans-serif" font-size="32" font-weight="700">CLOUD SQL PLAYGROUND</text>
+  <text x="75" y="96" fill="#a9c3d5" font-family="Arial, sans-serif" font-size="16">A personal SQL workspace, powered by serverless services</text>
+
+  <rect x="48" y="139" width="435" height="208" rx="15" fill="#07121e" stroke="#51728a" stroke-width="2"/>
+  <path d="M 48 177 H 483" stroke="#35536b" stroke-width="2"/>
+  <circle cx="73" cy="158" r="6" fill="#ff7778"/>
+  <circle cx="94" cy="158" r="6" fill="#ffd46f"/>
+  <circle cx="115" cy="158" r="6" fill="#5ce3a5"/>
+  <text x="331" y="164" fill="#7f9db1" font-family="Consolas, monospace" font-size="12">playground.sql</text>
+  <text x="74" y="216" fill="#6f8ca0" font-family="Consolas, monospace" font-size="17">01</text>
+  <text x="113" y="216" fill="#5ce3d0" font-family="Consolas, monospace" font-size="17">SELECT</text>
+  <text x="182" y="216" fill="#e6f4fc" font-family="Consolas, monospace" font-size="17">* FROM students;</text>
+  <rect class="cursor" x="355" y="198" width="9" height="21" fill="#5ce3d0"/>
+  <text x="74" y="254" fill="#6f8ca0" font-family="Consolas, monospace" font-size="17">02</text>
+  <text x="113" y="254" fill="#7ca8c5" font-family="Consolas, monospace" font-size="17">-- your schema, your data</text>
+  <rect x="72" y="286" width="389" height="39" rx="8" fill="#102a32"/>
+  <circle class="pulse" cx="94" cy="305" r="6" fill="#63e6a6"/>
+  <text x="110" y="311" fill="#c6f3dc" font-family="Consolas, monospace" font-size="14">Ready to explore PostgreSQL</text>
+
+  <text x="548" y="160" fill="#9bbbcf" font-family="Consolas, monospace" font-size="14" letter-spacing="2">REQUEST FLOW</text>
+  <path d="M 485 245 H 535 M 692 245 H 739 M 896 245 H 941" stroke="#315d70" stroke-width="8" stroke-linecap="round"/>
+  <path class="flow" d="M 485 245 H 535 M 692 245 H 739 M 896 245 H 941" stroke="#5ce3d0" stroke-width="4" stroke-linecap="round"/>
+
+  <rect x="535" y="190" width="158" height="113" rx="15" fill="#102638" stroke="#4b8398" stroke-width="2"/>
+  <circle class="pulse" cx="614" cy="222" r="15" fill="#3a8fa2" opacity=".65"/>
+  <text x="614" y="228" text-anchor="middle" fill="#e9fcff" font-family="Consolas, monospace" font-size="17" font-weight="700">API</text>
+  <text x="614" y="264" text-anchor="middle" fill="#eef8ff" font-family="Arial, sans-serif" font-size="16" font-weight="700">API Gateway</text>
+  <text x="614" y="284" text-anchor="middle" fill="#8cb3c7" font-family="Arial, sans-serif" font-size="12">HTTP requests</text>
+
+  <rect x="739" y="190" width="158" height="113" rx="15" fill="#102638" stroke="#4b8398" stroke-width="2"/>
+  <circle class="pulse pulse-delay" cx="818" cy="222" r="15" fill="#3a8fa2" opacity=".65"/>
+  <text x="818" y="228" text-anchor="middle" fill="#e9fcff" font-family="Consolas, monospace" font-size="18" font-weight="700">fn</text>
+  <text x="818" y="264" text-anchor="middle" fill="#eef8ff" font-family="Arial, sans-serif" font-size="16" font-weight="700">AWS Lambda</text>
+  <text x="818" y="284" text-anchor="middle" fill="#8cb3c7" font-family="Arial, sans-serif" font-size="12">isolated sessions</text>
+
+  <rect x="942" y="190" width="207" height="113" rx="15" fill="#102638" stroke="#4b8398" stroke-width="2"/>
+  <circle class="pulse pulse-late" cx="1045" cy="222" r="15" fill="#3a8fa2" opacity=".65"/>
+  <text x="1045" y="228" text-anchor="middle" fill="#e9fcff" font-family="Consolas, monospace" font-size="15" font-weight="700">DB</text>
+  <text x="1045" y="264" text-anchor="middle" fill="#eef8ff" font-family="Arial, sans-serif" font-size="16" font-weight="700">PostgreSQL</text>
+  <text x="1045" y="284" text-anchor="middle" fill="#8cb3c7" font-family="Arial, sans-serif" font-size="12">schema per user</text>
+
+  <text x="548" y="339" fill="#8cb3c7" font-family="Consolas, monospace" font-size="13">Secrets Manager  /  DynamoDB  /  S3 datasets</text>
+</svg>
