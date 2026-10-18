@@ -3,13 +3,15 @@ import { tableKey } from '../lib/graph.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import MonacoEditor from '@monaco-editor/react'
-import monaco from '../lib/monaco.js'
+import monaco, { syncEditorTextStyles } from '../lib/monaco.js'
 import { api, auth, USE_MOCK } from '../lib/api.js'
 import { expireMockSession } from '../lib/mock.js'
 import { downloadCsv } from '../lib/csv.js'
 import { readDraft, writeDraft, removeDraft } from '../lib/draft.js'
 import { formatCountdown, isIdleWarning, remainingSeconds } from '../lib/session.js'
 import { resultCount, resultSummary, statementOutcome, truncationNote } from '../lib/result.js'
+import { requiresSqlReview } from '../lib/sql-review.js'
+import { useExpiryPrompt } from '../lib/use-expiry-prompt.js'
 import SchemaGraph from '../components/SchemaGraph.jsx'
 import Icon from '../components/Icon.jsx'
 import ExercisePanel from '../components/ExercisePanel.jsx'
@@ -54,6 +56,7 @@ export default function Editor() {
   const [panelTab, setPanelTab] = useState('schema')
   const [editorExpanded, setEditorExpanded] = useState(false)
   const [erExpanded, setErExpanded] = useState(false)
+  const [showCountdown, setShowCountdown] = useState(true)
   const erTogglePending = useRef(false)
   // SQL brought from History counts as run only when History says it ran with success.
   const [lastRunSql, setLastRunSql] = useState(() => (location.state?.ran ? location.state.sql : ''))
@@ -198,6 +201,9 @@ export default function Editor() {
   })
   const loadDataset = (reset) => guard(async () => {
     if (reset && !window.confirm(`รีเซ็ตจะลบตารางส่วนตัวทั้งหมด แล้วนำเข้าชุด ${datasetName(datasets.find((d) => d.dataset_id === datasetId))} ยืนยันรีเซ็ตหรือไม่?`)) return
+    const target = datasets.find((d) => d.dataset_id === datasetId)
+    const replacing = meta?.tables?.some((t) => !t.read_only && (target?.tables ?? []).includes(t.table_name ?? t.name))
+    if (!reset && replacing && !window.confirm(`นำเข้าชุด ${datasetName(target)} จะลบและแทนตารางส่วนตัวของชุดนี้ ข้อมูลที่แก้ไว้จะหาย ตรวจชุดข้อมูลแล้ว ยืนยันนำเข้าหรือไม่?`)) return
     const r = await (reset ? api.resetDataset(datasetId) : api.importDataset(datasetId))
     setResult(null)
     setPanelTab('schema')
@@ -207,8 +213,17 @@ export default function Editor() {
     const s = await refreshSession()
     if (s) await refreshMeta()
   })
+  const extendSession = () => guard(async () => {
+    const renewed = await api.createSession()
+    setSession(renewed)
+    setNotice(renewed.created_at === session.created_at
+      ? 'ต่อเวลา Playground แล้ว ตารางและร่าง SQL ยังอยู่'
+      : 'Playground เดิมถูกลบไปแล้ว สร้างพื้นที่ว่างใหม่ให้แล้ว นำเข้าชุดข้อมูลก่อนรัน SQL')
+    if (renewed.created_at !== session.created_at) { setResult(null); await refreshMeta() }
+  })
   const run = () => {
     if (busy || !session || !sql.trim()) return
+    if (requiresSqlReview(sql) && !window.confirm('คำสั่งนี้อาจเปลี่ยนหรือลบข้อมูล หรือมีการเรียกฟังก์ชัน ตรวจ SQL ใน Editor แล้ว ยืนยันรันหรือไม่? เลือกยกเลิกเพื่อกลับไปแก้ไข')) return
     return guard(async () => {
       setNotice('')
       setResult(null)
@@ -295,16 +310,22 @@ export default function Editor() {
     setReveal((count) => count + 1)
   }
 
+  useExpiryPrompt({ kind: 'playground', userId, expiresAt: session?.expires_at,
+    active: Boolean(session) && warning && left > 0 && !busy, onContinue: extendSession })
+
   return (
     <main id="main-content" className={`editor${erExpanded && panelTab === 'schema' ? ' is-er-expanded' : ''}`} tabIndex={-1}>
       <aside id="playground-settings" className="sidebar">
         <h2>Playground</h2>
         {session ? <div className={`session-card ${warning ? 'idle-warning' : ''}`}>
           <strong className="schema-name">{session.schema_name}</strong>
-          <div className="session-time"><span className="small muted">หมดอายุเมื่อไม่ใช้งาน</span><span className="countdown" role="timer" aria-live="off" aria-label="เวลาที่เหลือก่อน Playground หมดอายุ">{formatCountdown(left)}</span></div>
+          <div className="session-time"><span className="small muted">หมดอายุเมื่อไม่ใช้งาน</span>{showCountdown && <span className="countdown" role="timer" aria-live="off" aria-label="เวลาที่เหลือก่อน Playground หมดอายุ">{formatCountdown(left)}</span>}</div>
+          <button className="link small" aria-pressed={!showCountdown} onClick={() => setShowCountdown((shown) => !shown)}>{showCountdown ? 'ซ่อนเวลานับถอยหลัง' : 'แสดงเวลานับถอยหลัง'}</button>
+          {!showCountdown && <p className="small muted">ซ่อนตัวเลขแล้ว เวลา idle และคำเตือนยังทำงาน</p>}
           {warning && <p role="status" className="small">{left === 0
             ? 'ครบเวลา idle แล้ว กำลังรอระบบตรวจและลบ Playground'
-            : 'ใกล้หมดเวลา รัน SQL เพื่อใช้งานต่อ หรือ Export CSV เพื่อเก็บผลลัพธ์'}</p>}
+            : 'ใกล้หมดเวลา กดต่อเวลา Playground เพื่อเก็บตารางไว้ หรือ Export CSV เพื่อเก็บผลลัพธ์'}</p>}
+          {warning && left > 0 && <button onClick={extendSession} disabled={busy}>ต่อเวลา Playground</button>}
           <button className="danger" onClick={endSession} disabled={busy}>ลบ Playground</button>
         </div> : <div className="session-card">
           <p>ยังไม่มี Playground</p>
@@ -333,7 +354,7 @@ export default function Editor() {
         {meta?.tables?.map((t) => <details key={tableKey(t, meta.schema)} open>
           <summary><Icon name="table" size={16} />{t.name}{t.read_only && <span className="muted small"> — ตัวอย่างกลาง · อ่านอย่างเดียว</span>}</summary>
           <button className="link small" aria-describedby="sample-sql-help" disabled={busy} onClick={() => insertSample(t)}>ใส่ตัวอย่าง SQL</button>
-          <ul>{t.columns.map((c) => <li key={c.name}>{c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /></span>}{c.name} <span className="muted small">{c.type}</span></li>)}</ul>
+          <ul>{t.columns.map((c) => <li key={c.name}>{c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /><span className="sr-only">Primary key: </span></span>}{c.name} <span className="muted small">{c.type}</span></li>)}</ul>
         </details>)}
         </details>
         {USE_MOCK && <details className="mock-tools">
@@ -360,10 +381,10 @@ export default function Editor() {
         </section>}
         <div id="sql-workbench" className="workbench"><div className="query-column">
         <div className={`query-panel ${editorExpanded ? 'is-expanded' : ''}`} ref={queryPanelRef}><div className="query-panel-header"><span><Icon name="code" size={17} />Query.sql</span><div className="query-panel-tools"><span className="small muted">PostgreSQL</span><button className="secondary" aria-expanded={editorExpanded} aria-controls="sql-input-area" onClick={() => setEditorExpanded((expanded) => !expanded)}>{editorExpanded ? 'ย่อพื้นที่ SQL' : 'ขยายพื้นที่ SQL'}</button></div></div><div id="sql-input-area" className="monaco">
-          <MonacoEditor height="100%" defaultLanguage="sql" theme="light"
+          <MonacoEditor height="100%" defaultLanguage="sql" theme="sqlpg-light"
             value={sql} onChange={(v) => setSql(v ?? '')}
-            onMount={(editor) => { editorRef.current = editor; editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()) }}
-            options={{ minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, wordWrap: 'on', automaticLayout: true, editContext: false, ariaLabel: 'SQL editor — ออกจาก editor ด้วย Ctrl+M แล้ว Tab (macOS: Ctrl+Shift+M แล้ว Tab)' }} />
+            onMount={(editor) => { editorRef.current = editor; syncEditorTextStyles(editor); editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => runRef.current?.()) }}
+            options={{ minimap: { enabled: false }, fontSize: 14, scrollBeyondLastLine: false, wordWrap: 'on', wrappingStrategy: 'advanced', automaticLayout: true, editContext: false, ariaLabel: 'SQL editor — ออกจาก editor ด้วย Ctrl+M แล้ว Tab (macOS: Ctrl+Shift+M แล้ว Tab)' }} />
         </div>
         <p className="editor-keyboard-help small muted">ออกจาก editor: <kbd>Ctrl+M</kbd> แล้ว <kbd>Tab</kbd> (macOS: <kbd>Ctrl+Shift+M</kbd> แล้ว <kbd>Tab</kbd>)</p>
         <div className="row toolbar">

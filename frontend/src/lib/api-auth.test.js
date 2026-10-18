@@ -80,3 +80,22 @@ test('a missing playground keeps the 404 body the editor checks for', async () =
   respond(404, { error: 'No active playground found' })
   await expect(api.execute('SELECT 1')).rejects.toMatchObject({ status: 404, body: { error: 'No active playground found' } })
 })
+
+test('explicit renewal sends only the current Bearer token and no identity/body', async () => {
+  respond(200, { token: 'next', user_id: '0123456789ab', expires_at: 9000 })
+  await api.renewAuth()
+  expect(fetch).toHaveBeenCalledWith('https://api.example.invalid/auth/renew', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer fixture-token' }, body: undefined,
+  })
+})
+
+test('auth timing accounts for server clock offset and clearing never removes SQL', () => {
+  vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+  auth.set('opaque', '0123456789ab', { expires_at: 9000, server_time: 1800 })
+  expect(auth.now).toBe(1800)
+  expect(auth.expiresAt).toBe(9000)
+  values.set('sqlpg_draft_0123456789ab', 'SELECT 1;')
+  auth.clear()
+  expect(auth.expiresAt).toBe(null)
+  expect(values.get('sqlpg_draft_0123456789ab')).toBe('SELECT 1;')
+})

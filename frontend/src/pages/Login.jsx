@@ -29,10 +29,13 @@ export default function Login() {
         setMode('login')
         setInfo('สมัครสำเร็จ เข้าสู่ระบบได้เลย')
       } else {
-        const { token, user_id } = await api.login(email, password)
+        const response = await api.login(email, password)
+        const { token, user_id } = response
         sessionStorage.removeItem('sqlpg_auth_notice')
-        auth.set(token, user_id)
-        navigate('/')
+        auth.set(token, user_id, response)
+        const returnTo = sessionStorage.getItem('sqlpg_auth_return')
+        sessionStorage.removeItem('sqlpg_auth_return')
+        navigate(returnTo === '/history' ? '/history' : '/')
       }
     } catch (err) {
       // Registration remains optional until its API route is deployed.
@@ -57,6 +60,7 @@ export default function Login() {
         <h1>Cloud SQL Playground</h1>
         <p className="muted">{mode === 'login' ? 'เข้าสู่ระบบเพื่อเริ่มเล่น SQL' : 'สมัครสมาชิกนักเรียน'}</p>
         <ModeBanner />
+        <p className="small muted">เข้าสู่ระบบครั้งละไม่เกิน 2 ชั่วโมง มีปุ่มต่อเวลาก่อนหมดอายุ 5 นาที เมื่อครบ 24 ชั่วโมงต้องเข้าสู่ระบบใหม่ ร่าง SQL ที่บันทึกไว้ยังอยู่</p>
         {USE_MOCK && <p className="mock-credentials small">บัญชีจำลอง: student1@test.com หรือ student2@test.com<br />รหัสผ่าน: Demo#2026</p>}
         <label>
           อีเมล

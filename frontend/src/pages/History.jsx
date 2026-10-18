@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../lib/api.js'
+import PlaygroundIdleNotice from '../components/PlaygroundIdleNotice.jsx'
 
 export default function History() {
   const [items, setItems] = useState(null)
@@ -13,6 +14,7 @@ export default function History() {
   return (
     <main id="main-content" className="page" tabIndex={-1}>
       <h1>ประวัติ Query</h1>
+      <PlaygroundIdleNotice />
       <p className="muted">“ใช้ SQL นี้” เปิดคำสั่งใน Editor เพื่อแก้ไขหรือรันเอง ยังไม่รันอัตโนมัติ</p>
       {!items && !error && <p role="status">กำลังโหลดประวัติ…</p>}
       {error && <p className="error" role="alert">{error}</p>}
