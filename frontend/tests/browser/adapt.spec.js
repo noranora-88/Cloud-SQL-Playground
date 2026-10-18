@@ -19,6 +19,9 @@ async function typeSql(page, sql) {
   await page.locator('.monaco-editor textarea.inputarea').focus()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.insertText(sql)
+  // Monaco handles inserted text asynchronously; do not run the previous draft.
+  await expect.poll(() => page.evaluate(expected =>
+    sessionStorage.getItem('sqlpg_draft_' + sessionStorage.getItem('sqlpg_user_id')) === expected, sql)).toBe(true)
 }
 
 for (const width of [320, 390, 768, 1440]) {

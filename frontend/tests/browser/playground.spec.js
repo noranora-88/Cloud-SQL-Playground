@@ -65,6 +65,16 @@ async function typeSql(page, sql) {
   await editor.focus()
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.insertText(sql)
+  // Wait for Monaco input to reach controlled state before the next action.
+  await expect.poll(() => page.evaluate(expected => {
+    try {
+      return sessionStorage.getItem('sqlpg_draft_' + sessionStorage.getItem('sqlpg_user_id')) === expected
+    } catch (error) {
+      // The storage-denial case verifies the actual query result instead.
+      if (error.name === 'SecurityError') return true
+      throw error
+    }
+  }, sql)).toBe(true)
 }
 
 test('wrong password stays on Login; successful login does not auto-create a playground', async ({ page }) => {
