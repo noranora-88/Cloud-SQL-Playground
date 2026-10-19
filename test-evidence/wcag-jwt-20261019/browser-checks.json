@@ -1,0 +1,268 @@
+{
+  "scenarios": [
+    {
+      "case": "desktop browser: real login/CORS, shared/private ER, CSV, History reload and public share",
+      "status": "passed",
+      "owner_inspection_required": false,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/datasets",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 404
+        },
+        {
+          "method": "POST",
+          "path": "/session",
+          "status": 201
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/query/execute",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/query/execute",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/query/execute",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/query/execute",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/query/execute",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/datasets/import",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/query/execute",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/query/history",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/datasets",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/playground/share",
+          "status": 201
+        },
+        {
+          "method": "GET",
+          "path": "/api/playground/share",
+          "status": 200
+        },
+        {
+          "method": "DELETE",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 404
+        }
+      ]
+    },
+    {
+      "case": "mobile browser: company exercises, isolated History and invalid auth redirect",
+      "status": "passed",
+      "owner_inspection_required": false,
+      "requests": [
+        {
+          "method": "POST",
+          "path": "/auth/login",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/datasets",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 404
+        },
+        {
+          "method": "POST",
+          "path": "/session",
+          "status": 201
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/api/query/execute",
+          "status": 200
+        },
+        {
+          "method": "POST",
+          "path": "/datasets/import",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/schema/metadata",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/query/history",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/api/query/history",
+          "status": 403
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 403
+        },
+        {
+          "method": "DELETE",
+          "path": "/session",
+          "status": 200
+        },
+        {
+          "method": "GET",
+          "path": "/session",
+          "status": 404
+        }
+      ]
+    }
+  ]
+}

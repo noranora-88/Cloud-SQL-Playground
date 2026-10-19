@@ -1,0 +1,232 @@
+{
+  "passed": true,
+  "total": 46,
+  "checks": [
+    {
+      "path": "assets/Editor-BM_TuH3Y.js",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/Editor-BM_TuH3Y.js",
+      "gzip": true,
+      "pass": true
+    },
+    {
+      "path": "assets/Editor-DRbysTD8.css",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/Editor-DRbysTD8.css",
+      "gzip": true,
+      "pass": true
+    },
+    {
+      "path": "assets/editor.worker-Cxp2dW5p.js",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/editor.worker-Cxp2dW5p.js",
+      "gzip": true,
+      "pass": true
+    },
+    {
+      "path": "assets/index-D297sMyS.css",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/index-D297sMyS.css",
+      "gzip": true,
+      "pass": true
+    },
+    {
+      "path": "assets/index-nK4BPlsv.js",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/index-nK4BPlsv.js",
+      "gzip": true,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-400-normal-C38fXH4l.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-400-normal-C38fXH4l.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-400-normal-CyCys3Eg.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-400-normal-CyCys3Eg.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-500-normal-BL9OpVg8.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-500-normal-BL9OpVg8.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-500-normal-Cerq10X2.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-500-normal-Cerq10X2.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-600-normal-CiBQ2DWP.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-600-normal-CiBQ2DWP.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-600-normal-LgqL8muc.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-600-normal-LgqL8muc.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-700-normal-BLAVimhd.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-700-normal-BLAVimhd.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-700-normal-Yt3aPRUw.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/inter-latin-700-normal-Yt3aPRUw.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-400-normal-BEOmKAI1.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-400-normal-BEOmKAI1.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-400-normal-Dxb_unuU.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-400-normal-Dxb_unuU.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-500-normal-BOGXO2tw.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-500-normal-BOGXO2tw.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-500-normal-CU_X86GQ.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-500-normal-CU_X86GQ.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-600-normal-CmgB8_JK.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-600-normal-CmgB8_JK.woff",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-600-normal-Cs73sVjl.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/noto-sans-thai-thai-600-normal-Cs73sVjl.woff2",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/sql-ClhHkBeG.js",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "assets/sql-ClhHkBeG.js",
+      "gzip": true,
+      "pass": true
+    },
+    {
+      "path": "index.html",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "index.html",
+      "gzip": false,
+      "pass": true
+    },
+    {
+      "path": "/",
+      "pass": true
+    },
+    {
+      "path": "/login",
+      "pass": true
+    },
+    {
+      "path": "/history",
+      "pass": true
+    },
+    {
+      "path": "/share/release-route-check",
+      "pass": true
+    }
+  ]
+}

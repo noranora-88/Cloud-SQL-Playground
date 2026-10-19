@@ -1,0 +1,60 @@
+{
+  "tested_source_commit": "5e03e21318adfd476924a2aaf32bd37f7bd1abdb",
+  "evaluation_date": "2026-10-19",
+  "local": {
+    "backend_tests_passed": 261,
+    "focused_auth_tests_passed_subset": 28,
+    "frontend_unit_tests_passed": 55,
+    "static_package_tests_passed": 9,
+    "payload_budget_checks_passed": 4,
+    "mock_browser": {
+      "expected": 62,
+      "skipped": 0,
+      "unexpected": 0,
+      "flaky": 0,
+      "duration": 241977.705
+    },
+    "accessibility": {
+      "scope": "Local representative pages, source, keyboard and carried-forward evidence; not third-party certification",
+      "audited_states": 7,
+      "automated_violations": 0,
+      "states_with_incomplete_checks": 3,
+      "sampled_clipped_glyphs": 0,
+      "fresh_spoken_warning_test": false
+    }
+  },
+  "live": {
+    "verified_release_hashes": true,
+    "protected_renewal_route_verified": true,
+    "auth_checks_passed": 6,
+    "http_checks_passed": 46,
+    "browser_scenarios_passed": 2,
+    "browser_duration_seconds": 95.279,
+    "relogin_draft_recovery_passed": true,
+    "recovery_server_time_modified": false,
+    "recovery_database_mutations": false,
+    "login_visual": {
+      "title": "เข้าสู่ระบบ | Cloud SQL Playground",
+      "language": "th",
+      "width": 320,
+      "documentWidth": 320
+    }
+  },
+  "natural_24h": {
+    "status": "FAILED_INCOMPLETE_CANCELLED",
+    "elapsed_seconds_from_recorded_timestamps": 14054.0,
+    "successful_renewals": 1,
+    "original_2h_expiry_verified": true,
+    "failed_check": {
+      "path": "/session",
+      "http_status": 500,
+      "stage": "Protected-route check before second renewal"
+    },
+    "absolute_24h_cap_verified_live": false,
+    "cause_diagnosed": false,
+    "restarted": false,
+    "shutdown_requested": false,
+    "continuation_cancelled_by_user": true
+  },
+  "evidence_boundary": "Sanitized historical results. Preparing this bundle does not rerun live tests."
+}
