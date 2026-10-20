@@ -14,13 +14,16 @@ const notifyAuth = () => listeners.forEach((listener) => listener())
 export const auth = {
   get token() { return sessionStorage.getItem(TOKEN_KEY) },
   get userId() { return sessionStorage.getItem('sqlpg_user_id') },
-  set(token, userId) {
+  get role() { return sessionStorage.getItem('sqlpg_role') },
+  set(token, userId, role) {
     sessionStorage.setItem(TOKEN_KEY, token)
     if (userId) sessionStorage.setItem('sqlpg_user_id', userId)
     else sessionStorage.removeItem('sqlpg_user_id')
+    if (role) sessionStorage.setItem('sqlpg_role', role)
+    else sessionStorage.removeItem('sqlpg_role')
     notifyAuth()
   },
-  clear() { sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem('sqlpg_user_id'); notifyAuth() },
+  clear() { sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem('sqlpg_user_id'); sessionStorage.removeItem('sqlpg_role'); notifyAuth() },
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
 }
 
@@ -78,6 +81,9 @@ async function request(method, path, body, retried = false) {
 }
 
 export const api = {
+  adminUsers: (cursor) => request('GET', '/admin/users' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')),
+  adminCreateUser: (email, password) => request('POST', '/admin/users', { email, password }),
+  adminPlaygrounds: (cursor) => request('GET', '/admin/playgrounds' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')),
   login: (email, password) => request('POST', '/auth/login', { email, password }),
   register: (email, password) => request('POST', '/auth/register', { email, password }),
   createSession: () => request('POST', '/session'),

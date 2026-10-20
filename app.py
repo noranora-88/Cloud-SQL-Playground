@@ -12,6 +12,7 @@ from lambdas.schema.handler import lambda_handler as schema_handler
 from lambdas.session.lambda_function import lambda_handler as session_handler
 from lambdas.query.handler import lambda_handler as query_handler
 from lambdas.playground.share import lambda_handler as share_handler
+from lambdas.admin.handler import handler as admin_handler
 
 
 def lambda_handler(event, context):
@@ -64,6 +65,9 @@ def route_request(event, context):
 
 
     # 1. เส้นทาง Authentication
+    if raw_path == "/admin" or raw_path.startswith("/admin/"):
+        return admin_handler(event, context)
+
     if raw_path.startswith("/auth"):
         return auth_handler(event, context)
 
