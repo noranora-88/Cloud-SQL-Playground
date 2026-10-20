@@ -11,19 +11,51 @@ const TOKEN_KEY = 'sqlpg_token'
 const listeners = new Set()
 const notifyAuth = () => listeners.forEach((listener) => listener())
 
+// A display hint only. Server signature/expiry validation remains authoritative.
+export function tokenExpiry(token) {
+  const mock = /^mock\.[a-f0-9]{12}\.(\d+)(?:\.\d+)?$/.exec(token || '')
+  if (mock) return Number(mock[1])
+  try {
+    const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const exp = JSON.parse(atob(payload)).exp
+    return Number.isFinite(exp) && exp > 0 ? exp : null
+  } catch { return null }
+}
+
 export const auth = {
   get token() { return sessionStorage.getItem(TOKEN_KEY) },
   get userId() { return sessionStorage.getItem('sqlpg_user_id') },
   get role() { return sessionStorage.getItem('sqlpg_role') },
-  set(token, userId, role) {
+  get expiresAt() { return tokenExpiry(this.token) || Number(sessionStorage.getItem('sqlpg_auth_expires_at')) || null },
+  get sessionExpiresAt() { return Number(sessionStorage.getItem('sqlpg_auth_session_expires_at')) || null },
+  get now() { return Date.now() / 1000 + (Number(sessionStorage.getItem('sqlpg_auth_clock_offset')) || 0) },
+  set(token, userId, timing = {}) {
+    if (typeof timing === 'string') timing = { role: timing }
     sessionStorage.setItem(TOKEN_KEY, token)
     if (userId) sessionStorage.setItem('sqlpg_user_id', userId)
     else sessionStorage.removeItem('sqlpg_user_id')
-    if (role) sessionStorage.setItem('sqlpg_role', role)
+    if (timing.role) sessionStorage.setItem('sqlpg_role', timing.role)
     else sessionStorage.removeItem('sqlpg_role')
+    const expires = Number(timing.expires_at) || tokenExpiry(token)
+    if (expires) sessionStorage.setItem('sqlpg_auth_expires_at', expires)
+    else sessionStorage.removeItem('sqlpg_auth_expires_at')
+    if (Number.isFinite(timing.server_time)) sessionStorage.setItem('sqlpg_auth_clock_offset', timing.server_time - Date.now() / 1000)
+    else sessionStorage.removeItem('sqlpg_auth_clock_offset')
+    if (Number.isFinite(timing.session_expires_at)) sessionStorage.setItem('sqlpg_auth_session_expires_at', timing.session_expires_at)
+    else sessionStorage.removeItem('sqlpg_auth_session_expires_at')
     notifyAuth()
   },
-  clear() { sessionStorage.removeItem(TOKEN_KEY); sessionStorage.removeItem('sqlpg_user_id'); sessionStorage.removeItem('sqlpg_role'); notifyAuth() },
+  clear() {
+    for (const key of [TOKEN_KEY, 'sqlpg_user_id', 'sqlpg_role', 'sqlpg_auth_expires_at', 'sqlpg_auth_clock_offset', 'sqlpg_auth_session_expires_at']) sessionStorage.removeItem(key)
+    notifyAuth()
+  },
+  expire() {
+    sessionStorage.setItem('sqlpg_auth_notice', 'expired')
+    if (typeof window !== 'undefined' && ['/', '/history'].includes(window.location.pathname)) {
+      sessionStorage.setItem('sqlpg_auth_return', window.location.pathname)
+    }
+    this.clear()
+  },
   subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
 }
 
@@ -73,8 +105,7 @@ async function request(method, path, body, retried = false) {
   const rejectedToken = status === 401 ||
     (status === 403 && data?.message === 'Forbidden' && !data?.error)
   if (rejectedToken && path !== '/auth/login' && auth.token) {
-    sessionStorage.setItem('sqlpg_auth_notice', 'expired')
-    auth.clear()
+    auth.expire()
   }
   if (status >= 400) throw new ApiError(status, data)
   return data
@@ -85,6 +116,7 @@ export const api = {
   adminCreateUser: (email, password) => request('POST', '/admin/users', { email, password }),
   adminPlaygrounds: (cursor) => request('GET', '/admin/playgrounds' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')),
   login: (email, password) => request('POST', '/auth/login', { email, password }),
+  renewAuth: () => request('POST', '/auth/renew'),
   register: (email, password) => request('POST', '/auth/register', { email, password }),
   createSession: () => request('POST', '/session'),
   getSession: () => request('GET', '/session'),

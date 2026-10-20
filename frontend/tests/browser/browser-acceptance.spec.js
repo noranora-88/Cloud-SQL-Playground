@@ -119,10 +119,15 @@ async function create(page, request) {
   await expect(page.getByRole('button', { name: 'รัน SQL', exact: true })).toBeEnabled()
 }
 
-async function sql(page, value) {
+async function sql(page, value, review = false) {
   await page.locator('.monaco-editor textarea').focus()
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.insertText(value)
+  await expect.poll(() => page.evaluate(expected => sessionStorage.getItem('sqlpg_draft_' + sessionStorage.getItem('sqlpg_user_id')) === expected, value)).toBe(true)
+  if (review) page.once('dialog', async dialog => {
+    expect(dialog.message()).toContain('ตรวจ SQL')
+    await dialog.accept()
+  })
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
 }
 
@@ -153,9 +158,9 @@ test.afterEach(async ({ page, request }, info) => {
 test('desktop browser: real login/CORS, shared/private ER, CSV, History reload and public share', async ({ page, request }) => {
   await login(page)
   await create(page, request)
-  await sql(page, 'CREATE TABLE "sample_school.students" (id int PRIMARY KEY);')
+  await sql(page, 'CREATE TABLE "sample_school.students" (id int PRIMARY KEY);', true)
   await expect(page.getByRole('button', { name: 'รัน SQL', exact: true })).toBeEnabled()
-  await sql(page, 'INSERT INTO "sample_school.students" VALUES (99);')
+  await sql(page, 'INSERT INTO "sample_school.students" VALUES (99);', true)
   const titles = page.locator('.er-title').filter({ hasText: /^sample_school\.students$/ })
   await expect(titles).toHaveCount(2)
   expect(new Set(await titles.evaluateAll((nodes) => nodes.map((node) => node.parentElement.getAttribute('transform')))).size).toBe(2)

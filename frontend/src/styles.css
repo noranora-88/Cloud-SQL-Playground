@@ -94,6 +94,12 @@ button.logout:hover { background: #2a4264; }
 .topbar { height: 64px; padding: 0 28px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; color: var(--muted); font-size: 12px; }
 .account-label { font-family: ui-monospace, monospace; font-size: 11px; padding: 5px 9px; background: #f1f4f9; border-radius: 5px; }
 .mode-banner { font-size: 11px; padding: 8px 28px; line-height: 1.65; background: var(--info-surface); color: var(--info-text); }
+.auth-session { padding: 12px clamp(18px, 3vw, 28px); background: var(--panel); border-bottom: 1px solid var(--line); }
+.auth-session p { margin: 0; max-width: 75ch; overflow-wrap: anywhere; }
+.auth-warning { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; padding: 12px; background: var(--warning-surface); color: var(--warning-text); border: 1px solid currentColor; border-radius: 7px; }
+.auth-warning p { flex: 1 1 30ch; }
+.auth-warning button { max-width: 100%; white-space: normal; }
+.history-idle-notice { margin-block: 16px; }
 .live-mode { background: var(--warning-surface); color: var(--warning-text); }
 .editor { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 24px; padding: 28px; align-items: start; }
 .sidebar { padding-top: 5px; min-width: 0; }

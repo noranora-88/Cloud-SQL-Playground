@@ -12,7 +12,7 @@ const read = (storage, key) => {
 }
 const save = (state) => sessionStorage.setItem(STATE_KEY, JSON.stringify(state))
 const identify = (token) => {
-  const match = /^mock\.([a-f0-9]{12})\.(\d+)$/.exec(token || '')
+  const match = /^mock\.([a-f0-9]{12})\.(\d+)(?:\.(\d+))?$/.exec(token || '')
   return match && Number(match[2]) > now() && Object.values(USERS).some((u) => u.id === match[1]) ? match[1] : null
 }
 const col = (name, type, pk = false) => ({ name, type, nullable: !pk, is_primary_key: pk })
@@ -102,13 +102,23 @@ export async function mockRequest(method, rawPath, body, token) {
     if (!body?.email || !body?.password) return R(400, { error: { code: 'BAD_REQUEST', message: 'email and password are required' } })
     const user = USERS[body.email.trim().toLowerCase()]
     if (!user || user.password !== body.password) return R(401, { error: { code: 'UNAUTHORIZED', message: 'Incorrect email or password' } })
-    return R(200, { token: `mock.${user.id}.${now() + 7200}`, role: user.role || 'student', user_id: user.id, expires_at: now() + 7200 })
+    return R(200, { token: `mock.${user.id}.${now() + 7200}.${now()}`, role: user.role || 'student', user_id: user.id, expires_at: now() + 7200, server_time: now(), session_expires_at: now() + 86400 })
   }
   if (path === '/api/playground/share' && method === 'GET') {
     const found = read(localStorage, SHARES_KEY)[params.get('id')]
     return found ? R(200, found) : R(404, { error: 'Shared playground not found' })
   }
   const userId = identify(token)
+  if (path === '/auth/renew' && method === 'POST') {
+    if (!userId) return R(401, { message: 'Unauthorized' })
+    const previous = Number(token.split('.')[2])
+    const started = Number(token.split('.')[3]) || previous - 7200
+    const cap = started + 86400
+    if (previous >= cap || now() >= cap) return R(401, { message: 'Unauthorized' })
+    const expires = previous - now() > 300 ? previous : Math.min(now() + 7200, cap)
+    const user = Object.values(USERS).find((u) => u.id === userId)
+    return R(200, { token: `mock.${userId}.${expires}.${started}`, role: user.role || 'student', user_id: userId, expires_at: expires, server_time: now(), session_expires_at: cap })
+  }
   if (!userId) return R(401, { message: 'Unauthorized' })
   const state = read(sessionStorage, STATE_KEY)
   if (path.startsWith('/admin/')) {

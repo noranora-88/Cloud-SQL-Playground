@@ -53,16 +53,18 @@ def jwt_key():
     return _jwt_key
 
 
-def issue_jwt(user, hours=2):
+def issue_jwt(user, hours=2, auth_started_at=None):
     """Issue an HS256 JWT for a user and return the token and expiry time."""
     user_id = validate_user_id(user["user_id"])
     now = int(time.time())
+    started = now if auth_started_at is None else int(auth_started_at)
     claims = {
         "sub": user_id,
         "email": user["email"],
         "role": user["role"],
         "iat": now,
-        "exp": now + hours * 3600,
+        "auth_started_at": started,
+        "exp": min(now + hours * 3600, started + 24 * 3600),
     }
     return jwt.encode(claims, jwt_key(), algorithm="HS256"), claims["exp"]
 
@@ -75,6 +77,10 @@ def decode_jwt(token):
         algorithms=["HS256"],
         options={"require": ["sub", "email", "role", "iat", "exp"]},
     )
+    started = claims.get("auth_started_at", claims["iat"])
+    if (not isinstance(started, int) or isinstance(started, bool)
+            or started > int(claims["iat"]) or int(claims["exp"]) > started + 24 * 3600):
+        raise jwt.InvalidTokenError("Invalid authentication session lifetime")
     try:
         validate_user_id(claims["sub"])
     except ValueError as exc:

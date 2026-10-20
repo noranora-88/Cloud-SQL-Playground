@@ -1,16 +1,27 @@
-import React, { lazy, Suspense, useSyncExternalStore } from 'react'
+import React, { lazy, Suspense, useEffect, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { BrowserRouter, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { auth } from './lib/api.js'
 import Login from './pages/Login.jsx'
 import History from './pages/History.jsx'
 import Shared from './pages/Shared.jsx'
 import ModeBanner from './components/ModeBanner.jsx'
 import Icon from './components/Icon.jsx'
+import AuthSession from './components/AuthSession.jsx'
 import './styles.css'
 
 const Editor = lazy(() => import('./pages/Editor.jsx'))
 const Admin = lazy(() => import('./pages/Admin.jsx'))
+
+function RouteTitle() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    const title = pathname === '/login' ? 'เข้าสู่ระบบ' : pathname === '/history' ? 'ประวัติ SQL'
+      : pathname.startsWith('/share/') ? 'SQL ที่แชร์' : 'พื้นที่ฝึก SQL'
+    document.title = `${title} | Cloud SQL Playground`
+  }, [pathname])
+  return null
+}
 
 function Protected({ children }) {
   const token = useSyncExternalStore(auth.subscribe, () => auth.token)
@@ -35,7 +46,7 @@ export function Layout({ children }) {
         </nav>
         <div className="rail-bottom"><p>ฝึก SQL ในพื้นที่ของคุณ</p><button className="logout" onClick={logout}><Icon name="logout" />ออกจากระบบ</button></div>
       </aside>
-      <div className="app-content"><header><div className="topbar"><span>Cloud SQL Playground</span><span className="account-label">{auth.userId ? `user_${auth.userId}` : 'Workspace'}</span></div><ModeBanner /></header>{children}</div>
+      <div className="app-content"><header><div className="topbar"><span>Cloud SQL Playground</span><span className="account-label">{auth.userId ? `user_${auth.userId}` : 'Workspace'}</span></div><ModeBanner /><AuthSession /></header>{children}</div>
     </div>
   )
 }
@@ -43,6 +54,7 @@ export function Layout({ children }) {
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
+      <RouteTitle />
       <Suspense fallback={<p className="page" role="status">กำลังโหลด Editor…</p>}>
       <Routes>
         <Route path="/login" element={<Login />} />

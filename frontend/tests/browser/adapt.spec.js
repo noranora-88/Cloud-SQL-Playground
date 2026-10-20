@@ -19,6 +19,9 @@ async function typeSql(page, sql) {
   await page.locator('.monaco-editor textarea.inputarea').focus()
   await page.keyboard.press('ControlOrMeta+a')
   await page.keyboard.insertText(sql)
+  // Monaco handles inserted text asynchronously; do not run the previous draft.
+  await expect.poll(() => page.evaluate(expected =>
+    sessionStorage.getItem('sqlpg_draft_' + sessionStorage.getItem('sqlpg_user_id')) === expected, sql)).toBe(true)
 }
 
 for (const width of [320, 390, 768, 1440]) {
@@ -26,6 +29,10 @@ for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const sql = 'SELECT * FROM students LIMIT 2; -- ภาษาไทย 中文 😀 ' + 'long_identifier_'.repeat(16)
     await typeSql(page, sql)
+    page.once('dialog', async dialog => {
+      expect(dialog.message()).toContain('SQL')
+      await dialog.accept()
+    })
     await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
     // The deliberately long/commented fixture exceeds the mock SQL grammar;
     // its ERROR history must still preserve every character for reuse.

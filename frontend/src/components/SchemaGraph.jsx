@@ -17,7 +17,8 @@ export default function SchemaGraph({ metadata }) {
   return (
     <div className="schema-graph" role="region" aria-label="เลื่อนแผนภาพ ER" tabIndex={0}>
       <p className="muted small">เลื่อนซ้าย–ขวาเพื่อดูแผนภาพทั้งหมด ใช้ปุ่มลูกศรเมื่อโฟกัสอยู่ในแผนภาพ</p>
-      <svg style={{ minWidth: diagramWidth }} role="img" aria-label="ER diagram แสดงตาราง คอลัมน์ และความสัมพันธ์"
+      <p id="er-text-alternative" className="sr-only">โครงสร้างแบบข้อความ: อ่านชื่อ คอลัมน์ ชนิดข้อมูล และ Primary key ใน “ตารางที่ใช้งานได้” ความสัมพันธ์ของ Foreign key อยู่ในรายการใต้แผนภาพ</p>
+      <svg style={{ minWidth: diagramWidth }} role="img" aria-label="ER diagram แสดงตาราง คอลัมน์ และความสัมพันธ์" aria-describedby="er-text-alternative"
         viewBox={`0 0 ${diagramWidth} ${Math.ceil(tables.length / columnsPerRow) * (height + GAP) + 48}`}>
         <defs>
           <marker id="fk-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
