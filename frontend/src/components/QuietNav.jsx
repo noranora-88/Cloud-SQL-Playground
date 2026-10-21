@@ -12,6 +12,7 @@ export default function QuietNav() {
 
   const items = [
     { path: '/', label: 'Editor', icon: 'code', end: true },
+    { path: '/how-it-works', label: 'How it works', icon: 'list', end: false },
     { path: '/history', label: 'History', icon: 'history', end: false },
     ...(auth.role === 'admin' ? [{ path: '/admin', label: 'Admin', icon: 'database', end: false }] : []),
   ]

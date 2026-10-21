@@ -5,10 +5,12 @@ import { auth } from './lib/api.js'
 import Login from './pages/Login.jsx'
 import History from './pages/History.jsx'
 import Shared from './pages/Shared.jsx'
+import HowItWorks from './pages/HowItWorks.jsx'
 import ModeBanner from './components/ModeBanner.jsx'
 import Icon from './components/Icon.jsx'
 import AuthSession from './components/AuthSession.jsx'
 import QuietNav from './components/QuietNav.jsx'
+import ConfirmModal from './components/ConfirmModal.jsx'
 import './styles.css'
 
 const Editor = lazy(() => import('./pages/Editor.jsx'))
@@ -18,6 +20,7 @@ function RouteTitle() {
   const { pathname } = useLocation()
   useEffect(() => {
     const title = pathname === '/login' ? 'เข้าสู่ระบบ' : pathname === '/history' ? 'ประวัติ SQL'
+      : pathname === '/how-it-works' ? 'How it works'
       : pathname.startsWith('/share/') ? 'SQL ที่แชร์' : 'พื้นที่ฝึก SQL'
     document.title = `${title} | Cloud SQL Playground`
   }, [pathname])
@@ -78,12 +81,14 @@ createRoot(document.getElementById('root')).render(
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/share/:id" element={<Shared />} />
+        <Route path="/how-it-works" element={<Protected><Layout><HowItWorks /></Layout></Protected>} />
         <Route path="/" element={<Protected><Layout><Editor /></Layout></Protected>} />
         <Route path="/history" element={<Protected><Layout><History /></Layout></Protected>} />
         <Route path="/admin" element={<Protected><Layout><Admin /></Layout></Protected>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
+      <ConfirmModal />
     </BrowserRouter>
   </React.StrictMode>,
 )

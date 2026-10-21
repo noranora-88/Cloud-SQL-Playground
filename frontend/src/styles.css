@@ -79,7 +79,7 @@ button {
   cursor: pointer;
   font-weight: 550;
   box-shadow: 0 1px 2px rgba(0,0,0,0.06);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.2s ease;
 }
 button:hover:not(:disabled) {
   background: var(--accent-hover);
@@ -177,67 +177,6 @@ svg { flex-shrink: 0; vertical-align: middle; }
   min-height: 100vh;
   background: var(--bg);
 }
-.app-rail {
-  display: none !important;
-}
-
-.brand { display: flex; align-items: center; gap: 12px; line-height: 1.35; }
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
-}
-.brand strong { font-size: 15px; font-weight: 700; letter-spacing: -.02em; color: #fff; }
-.brand strong span { display: block; font-size: 12px; font-weight: 400; color: var(--nav-muted); }
-
-.app-rail nav { display: flex; flex-direction: column; gap: 6px; }
-.app-rail nav a {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 14px;
-  text-decoration: none;
-  color: var(--nav-muted);
-  border-radius: 10px;
-  font-weight: 500;
-  font-size: 13.5px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.app-rail nav a:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: #ffffff;
-  transform: translateX(2px);
-}
-.app-rail nav a.active {
-  color: #ffffff;
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.85) 0%, rgba(29, 78, 216, 0.95) 100%);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
-}
-
-.rail-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
-.rail-bottom p { color: var(--nav-muted); font-size: 11px; padding: 0 8px; margin: 0; }
-button.logout {
-  width: 100%;
-  justify-content: flex-start;
-  padding: 10px 14px;
-  background: rgba(255, 255, 255, 0.04);
-  color: #cbd5e1;
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 10px;
-}
-button.logout:hover {
-  background: rgba(239, 68, 68, 0.15);
-  color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.3);
-  box-shadow: none;
-  transform: none;
-}
-
 .app-content { min-width: 0; }
 .topbar {
   height: 64px;
@@ -292,7 +231,7 @@ button.logout:hover {
   text-decoration: none;
   border-radius: 8px;
   z-index: 2;
-  transition: color 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: color 0.2s ease;
   white-space: nowrap;
 }
 .quiet-nav-item:hover {
@@ -338,9 +277,9 @@ button.logout:hover {
   transition: all 0.2s ease;
 }
 .topbar-logout:hover {
-  background: #fee2e2;
-  color: #b91c1c;
-  border-color: #fca5a5;
+  background: #e2e8f0;
+  color: #0f172a;
+  border-color: #cbd5e1;
   box-shadow: none;
   transform: none;
 }
@@ -426,7 +365,7 @@ button.logout:hover {
   border-radius: var(--card-radius);
   padding: 24px 28px;
   box-shadow: var(--card-shadow);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.25s ease;
   position: relative;
   overflow: hidden;
 }
@@ -472,18 +411,7 @@ button.logout:hover {
   flex-direction: column;
   gap: 20px;
 }
-.sidebar-card {
-  background: #ffffff;
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 20px;
-  box-shadow: var(--card-shadow);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-}
-.sidebar-card:hover {
-  box-shadow: var(--card-shadow-hover);
-  border-color: #cbd5e1;
-}
+
 .sidebar h2 {
   margin: 0 0 12px;
   color: #1e293b;
@@ -494,37 +422,79 @@ button.logout:hover {
 
 /* Session Card Widget */
 .session-card {
-  background: #f8fafc;
+  background: var(--panel);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 16px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  box-shadow: var(--card-shadow);
 }
-.session-card:hover {
-  border-color: #cbd5e1;
+.session-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .schema-name {
-  font-size: 11.5px;
-  font-family: ui-monospace, monospace;
-  display: inline-block;
-  padding: 4px 10px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  font: 600 11.5px ui-monospace, monospace;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 6px;
   color: #1e293b;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 150px;
 }
-.session-time { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px; }
-.countdown {
-  font-size: 18px;
-  font-family: ui-monospace, monospace;
+.session-status-badge {
+  font-size: 11px;
   font-weight: 600;
+  color: #16a34a;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: 99px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+.session-timer-panel {
+  background: #f8fafc;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.session-time {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.countdown {
+  font: 700 15px ui-monospace, monospace;
   color: var(--accent);
-  font-variant-numeric: tabular-nums;
   background: #eff6ff;
+  border: 1px solid #dbeafe;
   padding: 2px 8px;
   border-radius: 6px;
+}
+.session-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  font-size: 11.5px;
+}
+.session-card .danger {
+  width: 100%;
+  justify-content: center;
+  font-size: 12px;
+  padding: 7px 12px;
 }
 .sidebar .row { display: flex; gap: 8px; margin-top: 12px; }
 .sidebar .row button { flex: 1; font-size: 12px; padding: 7px 10px; border-radius: 8px; }
@@ -584,7 +554,7 @@ kbd {
   border-radius: var(--card-radius);
   overflow: hidden;
   box-shadow: var(--card-shadow);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.25s ease;
 }
 .query-panel:hover {
   box-shadow: var(--card-shadow-hover);
@@ -655,7 +625,7 @@ kbd {
   border-radius: var(--card-radius);
   overflow: hidden;
   box-shadow: var(--card-shadow);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.25s ease;
   display: flex;
   flex-direction: column;
   min-height: clamp(340px, 48vh, 520px);
@@ -896,7 +866,7 @@ kbd {
   padding: 14px 16px;
   font-size: 12.5px;
   box-shadow: 0 1px 3px rgba(0,0,0,0.03);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.2s ease;
 }
 .exercise:hover {
   border-color: #cbd5e1;
@@ -1094,6 +1064,12 @@ tbody tr:last-child td { border-bottom: 0; }
 }
 .card label { font-size: 12.5px; margin-top: 14px; margin-bottom: 6px; }
 .card input { margin-top: 4px; padding: 11px 14px; }
+.password-input-wrap { position: relative; display: flex; align-items: center; margin-top: 4px; }
+.password-input-wrap input { margin-top: 0 !important; padding-right: 44px; }
+.password-toggle { position: absolute; right: 8px; top: 0; bottom: 0; margin: auto 0; height: 32px; width: 32px; background: transparent !important; border: none !important; padding: 0 !important; color: #64748b; cursor: pointer; border-radius: 6px; display: flex; align-items: center; justify-content: center; box-shadow: none !important; transform: none !important; transition: color 0.15s ease; }
+.password-toggle:hover, .password-toggle:active, .password-toggle:focus { background: transparent !important; color: #0f172a !important; transform: none !important; box-shadow: none !important; }
+.password-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
 .login-submit {
   margin-top: 24px;
   padding: 12px;
@@ -1147,3 +1123,45 @@ tbody tr:last-child td { border-bottom: 0; }
   .history-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+
+/* How It Works Bento */
+.how-it-works-page { padding: 32px 24px 48px; max-width: 1360px; margin: 0 auto; width: 100%; }
+.how-it-works-container { display: flex; flex-direction: column; gap: 32px; }
+.how-hero { text-align: center; max-width: 760px; margin: 0 auto; padding: 16px 0 8px; }
+.how-pill { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; background: #eff6ff; border: 1px solid #dbeafe; border-radius: 99px; color: var(--accent); font-size: 12px; font-weight: 600; margin-bottom: 16px; }
+.how-hero h1 { font-size: clamp(26px, 3.5vw, 38px); font-weight: 800; color: var(--text); letter-spacing: -0.03em; margin: 0 0 12px; }
+.how-hero p { font-size: 15px; line-height: 1.6; color: var(--muted); margin: 0 0 24px; }
+.how-hero-actions { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; }
+.how-bento-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.bento-card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.04); display: flex; flex-direction: column; }
+.bento-card:hover { border-color: #cbd5e1; transform: translateY(-2px); }
+.bento-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.step-num { font: 750 13px ui-monospace, monospace; color: var(--accent); background: #eff6ff; border: 1px solid #dbeafe; padding: 2px 8px; border-radius: 6px; }
+.step-icon-bubble { width: 36px; height: 36px; border-radius: 10px; background: #f1f5f9; color: var(--text); display: flex; align-items: center; justify-content: center; }
+.bento-card h3 { font-size: 17px; font-weight: 700; color: var(--text); margin: 0 0 8px; }
+.bento-card-desc { font-size: 13px; line-height: 1.6; color: var(--muted); margin: 0 0 18px; }
+.mini-preview { margin-top: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.mini-preview-row, .mini-preview-time { display: flex; align-items: center; justify-content: space-between; font-size: 12px; }
+.mini-tag { font: 600 11px ui-monospace, monospace; background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 2px 7px; }
+.mini-countdown { font: 700 13px ui-monospace, monospace; color: var(--accent); background: #eff6ff; padding: 2px 7px; border-radius: 5px; }
+.dataset-chip { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; font-size: 12px; font-weight: 550; color: var(--text); }
+.dataset-chip.active { border-color: #93c5fd; background: #f0f7ff; color: var(--accent); }
+.how-bottom-banner { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 28px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px; box-shadow: 0 4px 12px rgba(0,0,0,0.03); }
+.how-bottom-banner h2 { font-size: 19px; font-weight: 750; color: var(--text); margin: 0 0 4px; }
+.how-bottom-banner p { margin: 0; font-size: 13px; }
+@media (max-width: 900px) {
+  .how-bento-grid { grid-template-columns: 1fr; }
+  .how-it-works-page { padding: 20px 16px 40px; }
+  .how-bottom-banner { flex-direction: column; align-items: flex-start; padding: 20px; }
+}
+/* Custom Confirmation Modal */
+.modal-backdrop { position: fixed; inset: 0; z-index: 1000; background: rgba(0,0,0,0.45); backdrop-filter: blur(4px); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 20px 40px -8px rgba(0,0,0,0.18); max-width: 420px; width: 100%; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+.modal-body { display: flex; gap: 12px; align-items: flex-start; }
+.modal-content h3 { margin: 0 0 4px; font-size: 16px; font-weight: 700; color: var(--text); }
+.modal-desc { margin: 0; font-size: 13px; line-height: 1.5; color: var(--muted); }
+.modal-icon-bubble { width: 38px; height: 38px; border-radius: 10px; background: #eff6ff; color: var(--accent); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.modal-icon-bubble.danger { background: var(--danger-surface); color: var(--danger); }
+.modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-actions button { min-width: 75px; padding: 7px 14px; font-size: 13px; }
