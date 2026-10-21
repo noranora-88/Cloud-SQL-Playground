@@ -394,8 +394,10 @@ export default function Editor() {
           <button className="secondary" onClick={() => downloadCsv(result.columns, result.rows)} disabled={busy || !result?.columns?.length}>Export CSV</button>
           {busy && <span className="muted small" role="status">กำลังดำเนินการ…</span>}
         </div>
-        <p id="share-scope" className="editor-keyboard-help small muted">แชร์สำเนาข้อความ SQL และชื่อชุดที่เลือก ({datasetName(selectedDataset)}) ใครมีลิงก์อ่านได้โดยไม่ต้องเข้าสู่ระบบ ไม่รวมแถวผลลัพธ์ ตรวจข้อมูลส่วนตัวใน SQL ก่อนแชร์</p>
-        <p id="explain-help" className="editor-keyboard-help small muted">Explain แสดงแผนการประมวลผลของ PostgreSQL เมื่อกดรัน SQL</p>
+        <div className="query-panel-footer">
+          <p id="share-scope" className="editor-keyboard-help small muted">แชร์สำเนาข้อความ SQL และชื่อชุดที่เลือก ({datasetName(selectedDataset)}) ใครมีลิงก์อ่านได้โดยไม่ต้องเข้าสู่ระบบ ไม่รวมแถวผลลัพธ์ ตรวจข้อมูลส่วนตัวใน SQL ก่อนแชร์</p>
+          <p id="explain-help" className="editor-keyboard-help small muted">Explain แสดงแผนการประมวลผลของ PostgreSQL เมื่อกดรัน SQL</p>
+        </div>
         </div>
         {error && <div className="error message" role="alert">{error}</div>}
         <div className={notice ? 'ok message' : 'sr-only'} role="status" aria-live="polite" aria-atomic="true">{notice}</div>
