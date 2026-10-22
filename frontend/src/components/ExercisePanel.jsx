@@ -14,16 +14,16 @@ export default function ExercisePanel({ dataset, metadata, done, activeId, mock,
       {groupByLevel(exercises).map((group) => <section key={group.level}>
         <h3>{group.label} <span className="muted small">({group.items.length} ข้อ)</span></h3>
         <ol>{group.items.map((exercise) => <li key={exercise.id} className={['exercise', done.has(exercise.id) && 'done', exercise.id === activeId && 'active'].filter(Boolean).join(' ')}>
-          <div className="exercise-head">
-            <h4>{exercise.title}</h4>
+          <div className="exercise-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+            <h4 style={{ margin: 0 }}>{exercise.title}</h4>
             <label className="inline small"><input type="checkbox" checked={done.has(exercise.id)} aria-label={`ทำแล้ว: ${exercise.title}`}
               onChange={() => onToggleDone(exercise.id)} /> ทำแล้ว</label>
           </div>
-          <p>{exercise.prompt}</p>
+          <p style={{ margin: '6px 0' }}>{exercise.prompt}</p>
           {exercise.skills.length > 0 && <p className="skills">{exercise.skills.map((skill) => <span key={skill} className="skill">{skill}</span>)}</p>}
-          {exercise.hint && <details><summary>ดูคำใบ้</summary><p className="small">{exercise.hint}</p></details>}
-          <details><summary>ดูเฉลย</summary><pre className="solution">{exercise.solution}</pre></details>
-          <div className="exercise-actions">
+          {exercise.hint && <details style={{ marginTop: '8px' }}><summary style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 500 }}>ดูคำใบ้</summary><p className="small" style={{ margin: '6px 0 0 12px', padding: '6px 10px', background: 'var(--surface-subtle)', borderRadius: '6px', borderLeft: '3px solid var(--accent)', color: 'var(--text)' }}>{exercise.hint}</p></details>}
+          <details style={{ marginTop: '6px' }}><summary style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 500 }}>ดูเฉลย</summary><pre className="solution" style={{ marginTop: '6px' }}>{exercise.solution}</pre></details>
+          <div className="exercise-actions" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '12px' }}>
             <button aria-label={`เริ่มทำข้อนี้: ${exercise.title}`} onClick={() => onStart(exercise)}>เริ่มทำข้อนี้</button>
             <button className="secondary" aria-label={`ใส่เฉลยลง editor: ${exercise.title}`} onClick={() => onUse(exercise)}>ใส่เฉลยลง editor</button>
           </div>

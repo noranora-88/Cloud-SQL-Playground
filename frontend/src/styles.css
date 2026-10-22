@@ -124,6 +124,8 @@ button.link {
   box-shadow: none;
 }
 button.link:hover:not(:disabled) {
+  background: transparent;
+  color: var(--accent-hover);
   text-decoration: underline;
   transform: none;
   box-shadow: none;
