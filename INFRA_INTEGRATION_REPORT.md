@@ -177,3 +177,30 @@
 
 
 
+
+
+---
+
+### 10. ผลการทดสอบระบบคืนทรัพยากรอัตโนมัติจริงบน AWS (EventBridge Auto-Cleanup Real Verification)
+
+บันทึกผลการทดสอบการทำงานของระบบ Auto-Cleanup จาก CloudWatch Logs และ DynamoDB จริง เมื่อวันที่ 22 ตุลาคม 2569:
+
+* **Trigger**: EventBridge Rule `sqlpg-cleanup-every-5min` (ความถี่ `rate(5 minutes)`)
+* **Lambda Function**: `sqlpg-cleanup` (Python 3.12, Memory 256 MB, VPC Subnets)
+* **Configuration**: `DRY_RUN=false` (โหมดลบจริง), `IDLE_MINUTES=30` (เกณฑ์ทิ้งร้าง 30 นาที)
+
+#### บันทึกพฤติกรรมจริงจาก CloudWatch Log Streams (`/aws/lambda/sqlpg-cleanup`):
+1. **ช่วงก่อนหมดเวลา (17:46 – 17:56 น.)**:
+   * ตรวจพบ Session ของ `user_id = 3ff37495a71d`
+   * ระบบตรวจสอบเวลา `last_active_at` แล้วพบว่ายัง idle ไม่ถึง 30 นาที จึงข้ามการลบ (`"skipped": ["3ff37495a71d"]`)
+2. **จังหวะการลบจริงเมื่อครบ 30 นาที (เวลา 18:01:24 น.)**:
+   * EventBridge ทริกเกอร์รอบ 18:01 น. ตรวจพบว่า `user_id = 3ff37495a71d` ไม่มีการส่งคำขอใหม่เกิน 30 นาที (ผ่านเกณฑ์ Cutoff)
+   * ฟังก์ชันดำเนินการลบ PostgreSQL Schema `user_3ff37495a71d`, ลบ Database Role, ลบ Secret ใน AWS Secrets Manager และลบ Session ใน DynamoDB:
+     ```text
+     [INFO] cleanup deleted user_id=3ff37495a71d
+     [INFO] cleanup done: {"dry_run": false, "candidates": ["3ff37495a71d"], "deleted": ["3ff37495a71d"], "skipped": [], "failed": [], "deferred": false}
+     REPORT RequestId: fcda07cb-adbe-4056-a2b1-42c47e73883b Duration: 945.10 ms Memory Used: 97 MB
+     ```
+3. **การตรวจสอบความต่อเนื่อง (18:06 – 18:46 น.)**:
+   * ตรวจสอบรอบทุก 5 นาทีอย่างสม่ำเสมอ รายงานผลลัพธ์สถานะ `"candidates": [], "deleted": [], "failed": []` ปราศจาก Error ใด ๆ
+   * ตาราง DynamoDB `sqlpg-playgrounds` คืนทรัพยากรครบถ้วน เหลือเฉพาะ Public Share Snapshots (`share#...`)

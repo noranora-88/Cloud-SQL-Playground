@@ -201,17 +201,20 @@ export async function mockRequest(method, rawPath, body, token) {
     const tableName = select?.[1] !== undefined ? select[1].replaceAll('""', '"') : select?.[2]?.toLowerCase()
     const table = fixture?.tables.find((t) => t.name === tableName)
     const constant = /^select\s+1\s*;?$/i.test(sql)
-    if (!table && !constant) {
+    // An explicit fixture, not a SQL evaluator: never invent results for arbitrary JOINs.
+    const joinSchool03 = workspace.dataset === 'school' && /^select\s+s\.name\s*,\s*e\.course\s+from\s+enrollments\s+e\s+(?:inner\s+)?join\s+students\s+s\s+on\s+s\.id\s*=\s*e\.student_id\s*;?$/i.test(sql)
+    if (!table && !constant && !joinSchool03) {
       const error = 'Mock รองรับ SELECT 1 หรือ SELECT * FROM <table> [LIMIT n] เท่านั้น'
       record('ERROR', { error })
       return R(400, { status: 'error', error, code: '42601' })
     }
-    const rows = constant ? [[1]] : fixture.rows[table.name].slice(0, select[3] === undefined ? undefined : Number(select[3]))
+    const columns = constant ? ['?column?'] : joinSchool03 ? ['name', 'course'] : table.columns.map((c) => c.name)
+    const rows = constant ? [[1]] : joinSchool03 ? [['Anan', 'SQL Basics'], ['Benja', 'Database Design']] : fixture.rows[table.name].slice(0, select[3] === undefined ? undefined : Number(select[3]))
     workspace.session.last_active_at = now()
     record('SUCCESS', { row_count: rows.length })
-    const result = { status: 'success', command: 'SELECT', columns: constant ? ['?column?'] : table.columns.map((c) => c.name), rows,
+    const result = { status: 'success', command: 'SELECT', columns, rows,
       row_count: rows.length, total_rows: rows.length, truncated: false, rows_affected: null, execution_time_ms: 3.2, schema: `user_${userId}` }
-    if (body.explain) result.explain = [{ Plan: { 'Node Type': 'Mock fixture scan', 'Relation Name': table?.name ?? 'constant' } }]
+    if (body.explain) result.explain = [{ Plan: { 'Node Type': 'Mock fixture scan', 'Relation Name': joinSchool03 ? 'enrollments_join_students' : (table?.name ?? 'constant') } }]
     return R(200, result)
   }
   if (path === '/api/playground/share' && method === 'POST') {

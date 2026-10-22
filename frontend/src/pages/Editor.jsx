@@ -17,6 +17,8 @@ import { useExpiryPrompt } from '../lib/use-expiry-prompt.js'
 import SchemaGraph from '../components/SchemaGraph.jsx'
 import Icon from '../components/Icon.jsx'
 import ExercisePanel from '../components/ExercisePanel.jsx'
+import ExerciseVerdict from '../components/ExerciseVerdict.jsx'
+import { judge, getExpectedForExercise } from '../lib/judge.js'
 import { datasetName, datasetSummary, doneKey, exercisesOf, markStorage, needsConfirm, personalDatasetNames, readDone, toggleDone } from '../lib/exercises.js'
 
 const DEFAULT_SQL = 'SELECT * FROM students LIMIT 5;'
@@ -76,6 +78,7 @@ export default function Editor() {
   const activeRef = useRef(null)
   const [done, setDone] = useState(() => readDone(markStorage(), userId))
   const [activeId, setActiveId] = useState(null)
+  const [assessment, setAssessment] = useState(null)
   const [reveal, setReveal] = useState(0)
   const left = useCountdown(session)
   const warning = isIdleWarning(session, left)
@@ -129,6 +132,7 @@ export default function Editor() {
     setSession(null)
     setMeta(null)
     setResult(null)
+    setAssessment(null)
     setShareUrl('')
     setNotice(message)
   }, [])
@@ -218,6 +222,7 @@ export default function Editor() {
     })) return
     const r = await (reset ? api.resetDataset(datasetId) : api.importDataset(datasetId))
     setResult(null)
+    setAssessment(null)
     setPanelTab('schema')
     setShareUrl('')
     const counts = Object.entries(r.rows_imported ?? {}).map(([t, n]) => `${t}: ${n}`).join(', ')
@@ -245,7 +250,18 @@ export default function Editor() {
     return guard(async () => {
       setNotice('')
       setResult(null)
-      const r = await api.execute(sql, explain)
+      setAssessment(null)
+      const expected = getExpectedForExercise(activeId, { mock: USE_MOCK })
+      let r
+      try {
+        r = await api.execute(sql, explain)
+      } catch (e) {
+        if (expected) setAssessment({ exerciseId: activeId, datasetId, sql,
+          verdict: judge({ status: 'error', error: e.message }, expected) })
+        setPanelTab('results')
+        throw e
+      }
+      if (expected) setAssessment({ exerciseId: activeId, datasetId, sql, verdict: judge(r, expected) })
       // Only a statement that ran: a failed attempt is still work the user may want to keep.
       setLastRunSql(sql)
       setResult(r)
@@ -443,6 +459,7 @@ export default function Editor() {
           </div>
           <p>{activeExercise.prompt}</p>
           {activeExercise.hint && <details><summary>ดูคำใบ้</summary><p className="small">{activeExercise.hint}</p></details>}
+          
         </section>}
         <div id="sql-workbench" className="workbench"><div className="query-column">
         <div className={`query-panel ${editorExpanded ? 'is-expanded' : ''}`} ref={queryPanelRef}><div className="query-panel-header"><span><Icon name="code" size={17} />Query.sql</span><div className="query-panel-tools"><span className="small muted">PostgreSQL</span><button className="secondary" aria-expanded={editorExpanded} aria-controls="sql-input-area" onClick={() => setEditorExpanded((expanded) => !expanded)}>{editorExpanded ? 'ย่อพื้นที่ SQL' : 'ขยายพื้นที่ SQL'}</button></div></div><div id="sql-input-area" className="monaco">
@@ -491,6 +508,7 @@ export default function Editor() {
           <button id="exercises-tab" role="tab" tabIndex={panelTab === 'exercises' ? 0 : -1} aria-selected={panelTab === 'exercises'} aria-controls="exercises-panel" onClick={() => setPanelTab('exercises')}><Icon name="list" size={17} />โจทย์ฝึก{exerciseCount > 0 && <span className="tab-count">{exerciseCount}</span>}</button>
         </div>
         <div id="results-panel" role="tabpanel" aria-labelledby="results-tab" hidden={panelTab !== 'results'}>
+        <ExerciseVerdict exerciseId={activeExercise?.id} datasetId={datasetId} sql={sql} mock={USE_MOCK} assessment={assessment} />
         {!result && <div className="results-empty"><Icon name="table" size={30} /><h2>ผลลัพธ์จะอยู่ตรงนี้</h2><p className="muted">กดรัน SQL เพื่อดูข้อมูลและ Export CSV</p></div>}
         {result && <section aria-label="ผลลัพธ์ query">
           <div className="result-heading"><h2>ผลลัพธ์</h2><p className="muted small">{resultSummary(result)}</p></div>

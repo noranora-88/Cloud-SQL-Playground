@@ -8,8 +8,8 @@ export default function ExercisePanel({ dataset, metadata, done, activeId, mock,
   if (!exercises.length) return <p className="muted">ชุดข้อมูลนี้ยังไม่มีโจทย์ฝึก</p>
   return (
     <div className="exercises">
-      <p className="small muted">“ทำแล้ว” เป็นเครื่องหมายที่คุณเลือกเอง ระบบไม่ได้ตรวจหรือให้คะแนน SQL</p>
-      {mock && <p className="small idle-warning">โหมด mock รันได้เฉพาะ SELECT 1 และ SELECT * FROM &lt;table&gt; เฉลยข้ออื่นจะรันไม่ผ่านในโหมดนี้</p>}
+      <p className="small muted">“ทำแล้ว” เป็นเครื่องหมายที่คุณเลือกเอง ระบบไม่ได้ตรวจหรือให้คะแนน SQL (โหมดจำลองมีระบบตรวจเทียบผลลัพธ์อัตโนมัติสำหรับโจทย์ที่รองรับ)</p>
+      {mock && <p className="small idle-warning">โหมด mock รองรับ SELECT 1, SELECT * FROM &lt;table&gt; และตัวอย่าง JOIN ของ school-03 เท่านั้น ไม่ได้ประมวลผล SQL ทั่วไป</p>}
       {!isImported(dataset, metadata) && <p className="small idle-warning" role="status">ยังไม่ได้นำเข้าชุด {dataset.name} กด “นำเข้า” ก่อนรันเฉลย</p>}
       {groupByLevel(exercises).map((group) => <section key={group.level}>
         <h3>{group.label} <span className="muted small">({group.items.length} ข้อ)</span></h3>
