@@ -29,7 +29,7 @@ export const confirmStore = {
           resolved = true;
           dialogStack = dialogStack.filter((d) => d !== dialogItem);
           notify();
-          if (trigger && typeof trigger.focus === 'function') {
+          if (!result && trigger && typeof trigger.focus === 'function') {
             setTimeout(() => trigger.focus(), 10);
           }
           resolve(Boolean(result));

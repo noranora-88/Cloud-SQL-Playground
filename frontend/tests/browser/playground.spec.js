@@ -177,14 +177,21 @@ test('mock expiry clears stale results, allows recreation, and retains SQL draft
 test('reset/delete require confirmation; a cancelled delete retains the playground', async ({ page }) => {
   await login(page)
   await provision(page)
-  page.once('dialog', (dialog) => dialog.dismiss())
+  const modal = page.locator('.modal-card[role="dialog"]')
   await page.getByRole('button', { name: 'ลบ Playground', exact: true }).click()
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ยกเลิก' }).click()
+  await expect(modal).toBeHidden()
   await expect(page.getByRole('button', { name: 'นำเข้า', exact: true })).toBeEnabled()
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'รีเซ็ต', exact: true }).click()
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'รีเซ็ตและนำเข้า' }).click()
+  await expect(modal).toBeHidden()
   await expect(page.getByRole('button', { name: 'รัน SQL', exact: true })).toBeEnabled()
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'ลบ Playground', exact: true }).click()
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ลบ Playground' }).click()
+  await expect(modal).toBeHidden()
   await expect(page.getByRole('button', { name: 'สร้าง Playground', exact: true })).toBeEnabled()
 })
 
@@ -249,9 +256,6 @@ test('Thai CSV bytes from the Export button retain the UTF-8 BOM and Thai rows',
 
 test('exercise tab: hint, solution, insert into the editor with a confirmation, done mark', async ({ page }) => {
   const draft = () => page.evaluate(() => sessionStorage.getItem('sqlpg_draft_0123456789ab'))
-  let dialogs = 0
-  let accept = false
-  page.on('dialog', (dialog) => { dialogs += 1; return accept ? dialog.accept() : dialog.dismiss() })
 
   await login(page)
   await provision(page)
@@ -272,7 +276,6 @@ test('exercise tab: hint, solution, insert into the editor with a confirmation, 
   // The editor still holds the untouched starting SQL: nothing to lose, so no question is asked.
   await first.getByRole('button', { name: /^ใส่เฉลยลง editor/ }).click()
   await expect.poll(draft).toBe('SELECT * FROM students LIMIT 2;')
-  expect(dialogs).toBe(0)
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
   await expect(page.getByRole('region', { name: 'ผลลัพธ์ query' }).locator('tbody tr')).toHaveCount(2)
 
@@ -284,17 +287,20 @@ test('exercise tab: hint, solution, insert into the editor with a confirmation, 
   const second = panel.locator('li.exercise').nth(1).getByRole('button', { name: /^ใส่เฉลยลง editor/ })
   await second.click()
   await expect.poll(draft).toBe('SELECT * FROM enrollments LIMIT 5;')
-  expect(dialogs).toBe(0)
 
   // SQL that was typed and not run is kept unless the user agrees to replace it.
   await typeSql(page, 'SELECT 3;')
   await expect.poll(draft).toBe('SELECT 3;')
+  const modal = page.locator('.modal-card[role="dialog"]')
   await first.getByRole('button', { name: /^ใส่เฉลยลง editor/ }).click()
-  expect(dialogs).toBe(1)
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ยกเลิก' }).click()
+  await expect(modal).toBeHidden()
   expect(await draft()).toBe('SELECT 3;')
-  accept = true
   await first.getByRole('button', { name: /^ใส่เฉลยลง editor/ }).click()
-  expect(dialogs).toBe(2)
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ใส่เฉลย' }).click()
+  await expect(modal).toBeHidden()
   await expect.poll(draft).toBe('SELECT * FROM students LIMIT 2;')
 
   const firstDone = first.getByRole('checkbox', { name: /^ทำแล้ว/ })
@@ -352,7 +358,6 @@ test('after inserting a solution from the last card the editor is on screen and 
   await expect(page.locator('.monaco-editor textarea.inputarea')).toBeFocused()
   // The editor holds an inserted solution nobody edited: replacing it asks nothing.
   await cards.first().getByRole('button', { name: /^ใส่เฉลยลง editor/ }).click()
-  expect(dialogs).toBe(0)
 })
 
 test('the three tabs and both count badges remain single-line on a 320 px phone', async ({ page }) => {
@@ -443,9 +448,6 @@ test('done marks are still there in a new tab of the same browser', async ({ pag
 
 test('a failed attempt is kept unless the user agrees, and Ctrl+Z brings back the replaced SQL', async ({ page }) => {
   const draft = () => page.evaluate(() => sessionStorage.getItem('sqlpg_draft_0123456789ab'))
-  let dialogs = 0
-  let accept = false
-  page.on('dialog', (dialog) => { dialogs += 1; return accept ? dialog.accept() : dialog.dismiss() })
   await login(page)
   await provision(page)
 
@@ -454,13 +456,17 @@ test('a failed attempt is kept unless the user agrees, and Ctrl+Z brings back th
   await expect(page.locator('.message.error')).toContainText('Mock รองรับ')
   await page.getByRole('tab', { name: /โจทย์ฝึก/ }).click()
   const insert = page.locator('#exercises-panel li.exercise').first().getByRole('button', { name: /^ใส่เฉลยลง editor/ })
+  const modal = page.locator('.modal-card[role="dialog"]')
   await insert.click()
-  expect(dialogs).toBe(1)
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ยกเลิก' }).click()
+  await expect(modal).toBeHidden()
   expect(await draft()).toBe('SELECT name FROM students WHERE id = 1;')
 
-  accept = true
   await insert.click()
-  expect(dialogs).toBe(2)
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ใส่เฉลย' }).click()
+  await expect(modal).toBeHidden()
   await expect.poll(draft).toBe('SELECT * FROM students LIMIT 2;')
   await expect(page.getByRole('status').filter({ hasText: 'ใส่เฉลยลง editor แล้ว' })).toContainText('Z')
   await expect(page.locator('.monaco-editor textarea.inputarea')).toBeFocused()
@@ -469,8 +475,7 @@ test('a failed attempt is kept unless the user agrees, and Ctrl+Z brings back th
 })
 test('SQL brought from History counts as run only when it ran with success', async ({ page }) => {
   const draft = () => page.evaluate(() => sessionStorage.getItem('sqlpg_draft_0123456789ab'))
-  let dialogs = 0
-  page.on('dialog', (dialog) => { dialogs += 1; return dialog.dismiss() })
+  const modal = page.locator('.modal-card[role="dialog"]')
   const reuse = async (text) => {
     await page.getByRole('link', { name: 'History', exact: true }).click()
     await page.getByRole('row').filter({ hasText: text }).first().getByRole('link', { name: 'ใช้ SQL นี้' }).click()
@@ -489,12 +494,13 @@ test('SQL brought from History counts as run only when it ran with success', asy
 
   // The failed statement comes back from History: it is still an attempt, so the question is asked.
   await reuse('WHERE id = 1')
-  expect(dialogs).toBe(1)
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ยกเลิก' }).click()
+  await expect(modal).toBeHidden()
   expect(await draft()).toBe('SELECT name FROM students WHERE id = 1;')
   // The statement that ran with success is nothing to lose.
   await reuse('SELECT 1;')
   await expect.poll(draft).toBe('SELECT * FROM students LIMIT 2;')
-  expect(dialogs).toBe(1)
 })
 
 for (const width of [1280, 640, 390, 320]) {
@@ -540,15 +546,16 @@ for (const width of [1280, 390]) {
     }
     const insert = explorer.locator(':scope > details').filter({ hasText: 'students' })
       .getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true })
-    let accept = false
-    let dialogs = 0
-    page.on('dialog', async dialog => { dialogs += 1; await (accept ? dialog.accept() : dialog.dismiss()) })
+    const modal = page.locator('.modal-card[role="dialog"]')
     await insert.click()
-    expect(dialogs).toBe(1)
+    await expect(modal).toBeVisible()
+    await modal.getByRole('button', { name: 'ยกเลิก' }).click()
+    await expect(modal).toBeHidden()
     expect(await draft()).toBe(original)
-    accept = true
     await insert.click()
-    expect(dialogs).toBe(2)
+    await expect(modal).toBeVisible()
+    await modal.getByRole('button', { name: 'แทนที่คำสั่ง' }).click()
+    await expect(modal).toBeHidden()
     await expect.poll(draft).toBe('SELECT * FROM "students" LIMIT 5;')
     await expect(editor).toBeFocused()
     await expect(page.getByRole('status').filter({ hasText: 'ใส่ตัวอย่างลง editor แล้ว' })).toContainText('Z')
@@ -557,7 +564,6 @@ for (const width of [1280, 390]) {
     await page.keyboard.press('ControlOrMeta+Shift+Z')
     await expect.poll(draft).toBe('SELECT * FROM "students" LIMIT 5;')
     await insert.click()
-    expect(dialogs).toBe(2)
     await expect(page.getByRole('status').filter({ hasText: 'เลือกตัวอย่างเดิม จึงไม่ได้แทน SQL ซ้ำ' })).toBeVisible()
     await expect(editor).toBeFocused()
     await page.keyboard.press('ControlOrMeta+Z')
@@ -573,20 +579,20 @@ test('samples keep failed SQL until consent but untouched inserted samples need 
   await typeSql(page, 'SELECT name FROM students;')
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
   await expect(page.locator('.message.error')).toContainText('Mock รองรับ')
-  let dialogs = 0
-  let accept = false
-  page.on('dialog', async dialog => { dialogs += 1; await (accept ? dialog.accept() : dialog.dismiss()) })
   const sample = table => page.locator('.table-explorer > details').filter({ hasText: table })
     .getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true })
+  const modal = page.locator('.modal-card[role="dialog"]')
   await sample('students').click()
-  expect(dialogs).toBe(1)
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'ยกเลิก' }).click()
+  await expect(modal).toBeHidden()
   expect(await draft()).toBe('SELECT name FROM students;')
-  accept = true
   await sample('students').click()
-  expect(dialogs).toBe(2)
+  await expect(modal).toBeVisible()
+  await modal.getByRole('button', { name: 'แทนที่คำสั่ง' }).click()
+  await expect(modal).toBeHidden()
   await expect.poll(draft).toBe('SELECT * FROM "students" LIMIT 5;')
   await sample('enrollments').click()
-  expect(dialogs).toBe(2)
   await expect.poll(draft).toBe('SELECT * FROM "enrollments" LIMIT 5;')
   await page.keyboard.press('ControlOrMeta+Z')
   await expect.poll(draft).toBe('SELECT * FROM "students" LIMIT 5;')
@@ -606,11 +612,14 @@ for (const width of [1280, 320]) {
     await expect(page.locator('#reset-impact')).toBeVisible()
     await expect(importButton).toHaveAccessibleDescription('นำเข้า: แทนตารางและข้อมูลของชุดที่เลือก')
     await expect(resetButton).toHaveAccessibleDescription('รีเซ็ต: ลบตารางส่วนตัวทั้งหมด แล้วนำเข้าชุดที่เลือก')
-    let resetMessage = ''
-    page.once('dialog', async dialog => { resetMessage = dialog.message(); await dialog.dismiss() })
     await resetButton.click()
+    const modal = page.locator('.modal-card[role="dialog"]')
+    await expect(modal).toBeVisible()
+    const resetMessage = await modal.locator('#modal-desc').textContent()
     expect(resetMessage).toContain('ตารางส่วนตัวทั้งหมด')
     expect(resetMessage).toContain('Shop')
+    await modal.getByRole('button', { name: 'ยกเลิก' }).click()
+    await expect(modal).toBeHidden()
     await expect(page.locator('#dataset-current')).toHaveText('ตารางส่วนตัวครบชุด: School')
     await expect(page.locator('.table-explorer > details').filter({ hasText: 'students' })).toHaveCount(1)
     await expect(page.getByLabel('เลือกชุดข้อมูล', { exact: true })).toHaveValue('shop')

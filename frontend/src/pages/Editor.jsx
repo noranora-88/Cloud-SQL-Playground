@@ -308,6 +308,7 @@ export default function Editor() {
         message: 'แทนที่ SQL ใน Editor ด้วยตัวอย่างตารางนี้หรือไม่? SQL ที่ยังไม่ได้รันสำเร็จจะถูกแทนที่',
         confirmText: 'แทนที่คำสั่ง',
       })) return
+    editorRef.current?.focus()
     // Separate the replacement from the last typing; the controlled editor closes its other undo boundary.
     editorRef.current?.pushUndoStop()
     insertedRef.current = next
@@ -330,6 +331,7 @@ export default function Editor() {
         message: 'แทนที่ SQL ใน Editor ด้วยเฉลยข้อนี้หรือไม่? SQL ที่ยังไม่ได้รันสำเร็จจะถูกแทนที่',
         confirmText: 'ใส่เฉลย',
       })) return
+    editorRef.current?.focus()
     insertedRef.current = exercise.solution
     // Close the undo group of the last typing first: otherwise one Ctrl+Z undoes the replacement and the last typed word.
     editorRef.current?.pushUndoStop()
@@ -410,13 +412,11 @@ export default function Editor() {
         <summary>ตารางที่ใช้งานได้ ({meta?.tables?.length ?? 0})</summary>
         {!meta?.tables?.length && <p className="muted small">ยังไม่มีตาราง เลือกชุดข้อมูลแล้วกดนำเข้า</p>}
         <p id="sample-sql-help" className="muted small">ตัวอย่างจะแทนที่ SQL ใน Editor</p>
-        <div className="table-explorer-list">
-        {meta?.tables?.map((t) => <details key={tableKey(t, meta.schema)}>
+        {meta?.tables?.map((t) => <details key={tableKey(t, meta.schema)} open>
           <summary><Icon name="table" size={16} />{t.name}{t.read_only && <span className="muted small"> — ตัวอย่างกลาง · อ่านอย่างเดียว</span>}</summary>
           <button className="link small" aria-describedby="sample-sql-help" disabled={busy} onClick={() => insertSample(t)}>ใส่ตัวอย่าง SQL</button>
           <ul>{t.columns.map((c) => <li key={c.name}>{c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /><span className="sr-only">Primary key: </span></span>}{c.name} <span className="muted small">{c.type}</span></li>)}</ul>
         </details>)}
-        </div>
         </details>
         {USE_MOCK && <details className="mock-tools">
           <summary>ซ้อมกรณีหมดอายุด้วย mock</summary>
