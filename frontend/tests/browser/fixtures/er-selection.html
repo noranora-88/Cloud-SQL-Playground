@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="th">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ER table identity test fixture</title>
+  <div id="root" style="padding:16px"></div>
+  <script type="module">
+    import React, { useState } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import SchemaGraph from '/src/components/SchemaGraph.jsx'
+    import '/src/styles.css'
+    const column = (name) => ({ name, type: 'integer' })
+    const metadata = { schema: 'user_demo', tables: [
+      { name: 'sample_school.students', schema: 'user_demo', table_name: 'sample_school.students', columns: [column('id')] },
+      { name: 'sample_school.students', schema: 'sample_school', table_name: 'students', read_only: true, columns: [column('id')] },
+      { name: 'enrollments', schema: 'user_demo', table_name: 'enrollments', columns: [column('student_id')] },
+    ], relationships: [{
+      from_table: 'enrollments', from_table_name: 'enrollments', from_schema: 'user_demo', from_column: 'student_id',
+      to_table: 'sample_school.students', to_table_name: 'sample_school.students', to_schema: 'user_demo', to_column: 'id',
+    }] }
+    function App() {
+      const [selectedTable, onSelectTable] = useState(null)
+      return React.createElement(SchemaGraph, { metadata, selectedTable, onSelectTable })
+    }
+    createRoot(document.getElementById('root')).render(React.createElement(App))
+  </script>
+</html>
