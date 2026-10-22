@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { GAP, WIDTH, edgePath, tableKey, relationshipKey } from '../lib/graph.js'
 
 const ROW = 24
@@ -7,8 +7,25 @@ const V_GAP = 32
 
 export default function SchemaGraph({ metadata }) {
   const [zoom, setZoom] = useState(1)
+  const [fitToView, setFitToView] = useState(false)
+  const canvasRef = useRef(null)
+  const [canvasSize, setCanvasSize] = useState({ width: 0, height: 360 })
   const tables = metadata?.tables ?? []
-  if (!tables.length) return <p className="muted">นำเข้าชุดข้อมูลเพื่อดูแผนภาพความสัมพันธ์</p>
+
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const measure = () => {
+      const width = canvas.clientWidth
+      const height = parseFloat(getComputedStyle(canvas).maxHeight) || 360
+      setCanvasSize((previous) => previous.width === width && previous.height === height
+        ? previous : { width, height })
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [tables.length > 0])
 
   const tableHeight = (t) => 46 + (t?.columns?.length ?? 0) * ROW
   const numRows = Math.ceil(tables.length / columnsPerRow)
@@ -23,6 +40,24 @@ export default function SchemaGraph({ metadata }) {
   }
   const diagramHeight = curY + 12
   const diagramWidth = Math.min(tables.length, columnsPerRow) * (WIDTH + GAP) + 48
+  const fitZoom = canvasSize.width > 0
+    ? Math.min(1, (canvasSize.width - 1) / diagramWidth, (canvasSize.height - 1) / diagramHeight)
+    : 1
+  const displayZoom = fitToView ? fitZoom : zoom
+
+  useLayoutEffect(() => {
+    if (fitToView && canvasRef.current) {
+      canvasRef.current.scrollLeft = 0
+      canvasRef.current.scrollTop = 0
+    }
+  }, [fitToView, displayZoom])
+
+  if (!tables.length) return <p className="muted">นำเข้าชุดข้อมูลเพื่อดูแผนภาพความสัมพันธ์</p>
+
+  const changeZoom = (step) => {
+    setZoom(Math.min(1.4, Math.max(Math.min(0.1, displayZoom), Number((displayZoom + step).toFixed(2)))))
+    setFitToView(false)
+  }
 
   const positions = new Map(tables.map((table, index) => {
     const r = Math.floor(index / columnsPerRow)
@@ -37,20 +72,21 @@ export default function SchemaGraph({ metadata }) {
   const relationships = metadata.relationships ?? []
 
   return (
-    <div className="schema-graph" role="region" aria-label="เลื่อนแผนภาพ ER" tabIndex={0}>
+    <div className="schema-graph">
       <div className="schema-graph-header">
         <p className="muted small">ตารางทั้งหมด ({tables.length}) · ใช้ปุ่มย่อ/ขยายเพื่อดูภาพรวมหรืออ่านรายละเอียด</p>
         <span className="er-zoom">
-          <button type="button" className="secondary" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))} title="ย่อขนาด">-</button>
-          <span>{Math.round(zoom * 100)}%</span>
-          <button type="button" className="secondary" onClick={() => setZoom((z) => Math.min(1.4, Number((z + 0.15).toFixed(2))))} title="ขยายขนาด">+</button>
-          <button type="button" className="secondary" onClick={() => setZoom(1)} title="ขนาดปกติ 100%">100%</button>
-          <button type="button" className="secondary" onClick={() => setZoom(0.65)} title="ย่อดูภาพรวม 14 ตาราง">ภาพรวม</button>
+          <button type="button" className="secondary" onClick={() => changeZoom(-0.15)} title="ย่อขนาด">-</button>
+          <span>{Math.round(displayZoom * 100)}%</span>
+          <button type="button" className="secondary" onClick={() => changeZoom(0.15)} title="ขยายขนาด">+</button>
+          <button type="button" className="secondary" onClick={() => { setZoom(1); setFitToView(false) }} aria-pressed={!fitToView && zoom === 1} title="ขนาดปกติ 100%">100%</button>
+          <button type="button" className="secondary" style={{ whiteSpace: 'nowrap' }} onClick={() => setFitToView(true)} aria-pressed={fitToView} title="ปรับแผนภาพทั้งหมดให้พอดีกับพื้นที่">ภาพรวม</button>
         </span>
       </div>
       <p id="er-text-alternative" className="sr-only">โครงสร้างแบบข้อความ: อ่านชื่อ คอลัมน์ ชนิดข้อมูล และ Primary key ใน “ตารางที่ใช้งานได้” ความสัมพันธ์ของ Foreign key อยู่ในรายการใต้แผนภาพ</p>
+      <div className="er-canvas" style={{ overflow: 'auto' }} ref={canvasRef} role="region" aria-label="เลื่อนแผนภาพ ER" tabIndex={0}>
       <svg
-        style={{ width: `${diagramWidth * zoom}px`, height: `${diagramHeight * zoom}px`, minWidth: `${diagramWidth * zoom}px` }}
+        style={{ width: `${diagramWidth * displayZoom}px`, height: `${diagramHeight * displayZoom}px`, minWidth: `${diagramWidth * displayZoom}px` }}
         role="img"
         aria-label="ER diagram แสดงตาราง คอลัมน์ และความสัมพันธ์"
         aria-describedby="er-text-alternative"
@@ -91,6 +127,7 @@ export default function SchemaGraph({ metadata }) {
           </g>
         })}
       </svg>
+      </div>
       <p className="muted small" style={{ marginTop: '12px' }}>PK = Primary key · ลูกศรจาก Foreign key ไปยังตารางที่อ้างอิง</p>
       {relationships.length > 0 && <ul className="relationship-list">
         {relationships.map((r, index) => <li key={index}>{r.from_table}.{r.from_column} → {r.to_table}.{r.to_column}</li>)}

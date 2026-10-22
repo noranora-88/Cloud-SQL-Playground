@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ER layout test fixture</title>
+  <div id="root" style="padding:16px;max-width:1100px;margin:auto"></div>
+  <script type="module">
+    import React from 'react'
+    import { createRoot } from 'react-dom/client'
+    import SchemaGraph from '/src/components/SchemaGraph.jsx'
+    import '/src/styles.css'
+
+    const metadata = {
+      schema: 'layout_fixture',
+      tables: Array.from({ length: 14 }, (_, index) => ({
+        name: `table_${index + 1}`,
+        columns: Array.from({ length: 6 }, (_, column) => ({
+          name: column === 0 ? 'id' : `column_${column}`,
+          type: 'integer',
+          is_primary_key: column === 0,
+        })),
+      })),
+      relationships: [],
+    }
+    createRoot(document.getElementById('root')).render(React.createElement(SchemaGraph, { metadata }))
+  </script>
+</html>
