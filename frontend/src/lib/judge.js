@@ -5,13 +5,12 @@ export function normalizeValue(val) {
   if (val === null || val === undefined) return null
   if (typeof val === 'number') return val
   if (typeof val === 'string') {
-    const trimmed = val.trim()
-    if (trimmed === '') return ''
-    const num = Number(trimmed)
-    if (!Number.isNaN(num) && /^-?\d+(\.\d+)?$/.test(trimmed)) {
-      return num
+    // Only normalize numeric representations without altering general text whitespace
+    if (/^-?\d+(\.\d+)?$/.test(val)) {
+      const num = Number(val)
+      if (!Number.isNaN(num)) return num
     }
-    return trimmed
+    return val
   }
   return val
 }

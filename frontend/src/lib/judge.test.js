@@ -115,5 +115,19 @@ describe('judge result comparator', () => {
 
     expect(getExpectedForExercise('unknown-99')).toBeNull()
   })
-})
-
+  it('preserves text whitespace and rejects padded string values against expected', () => {
+    const expected = getExpectedForExercise('school-01', { mock: true })
+    const actual = {
+      status: 'success',
+      columns: ['id', 'name'],
+      rows: [
+        [1, ' Anan '],
+        [2, 'Benja'],
+      ],
+    }
+    const result = judge(actual, expected)
+    expect(result.status).toBe('incorrect')
+    expect(result.message).toContain('ข้อมูลแถวไม่ตรง')
+    expect(result.details).toContain('แถวที่ 1')
+  })
+});

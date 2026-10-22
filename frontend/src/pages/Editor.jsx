@@ -258,6 +258,7 @@ export default function Editor() {
       } catch (e) {
         if (expected) setAssessment({ exerciseId: activeId, datasetId, sql,
           verdict: judge({ status: 'error', error: e.message }, expected) })
+        setPanelTab('results')
         throw e
       }
       if (expected) setAssessment({ exerciseId: activeId, datasetId, sql, verdict: judge(r, expected) })
@@ -507,10 +508,10 @@ export default function Editor() {
           <button id="exercises-tab" role="tab" tabIndex={panelTab === 'exercises' ? 0 : -1} aria-selected={panelTab === 'exercises'} aria-controls="exercises-panel" onClick={() => setPanelTab('exercises')}><Icon name="list" size={17} />โจทย์ฝึก{exerciseCount > 0 && <span className="tab-count">{exerciseCount}</span>}</button>
         </div>
         <div id="results-panel" role="tabpanel" aria-labelledby="results-tab" hidden={panelTab !== 'results'}>
+        <ExerciseVerdict exerciseId={activeExercise?.id} datasetId={datasetId} sql={sql} mock={USE_MOCK} assessment={assessment} />
         {!result && <div className="results-empty"><Icon name="table" size={30} /><h2>ผลลัพธ์จะอยู่ตรงนี้</h2><p className="muted">กดรัน SQL เพื่อดูข้อมูลและ Export CSV</p></div>}
         {result && <section aria-label="ผลลัพธ์ query">
           <div className="result-heading"><h2>ผลลัพธ์</h2><p className="muted small">{resultSummary(result)}</p></div>
-          <ExerciseVerdict exerciseId={activeExercise?.id} datasetId={datasetId} sql={sql} mock={USE_MOCK} assessment={assessment} />
           {result.truncated && <p className="small idle-warning">{truncationNote(result)}</p>}
           {result.columns?.length ? <div className="table-wrap"><table>
             <thead><tr>{result.columns.map((c, index) => <th key={index}>{c}</th>)}</tr></thead>
