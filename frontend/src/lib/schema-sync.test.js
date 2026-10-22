@@ -66,4 +66,20 @@ describe('ER diagram and Schema Inspector sync (Issue #3)', () => {
     expect(markup).toContain('เลือกตาราง sample_school.students (user_123)')
     expect(markup).toContain('เลือกตาราง sample_school.students (sample_school)')
   })
+
+  it('renders dataset filter tabs when multiple dataset groups exist', () => {
+    const tables = [
+      { name: 'students', schema: 'user_123', columns: [] },
+      { name: 'sample_school.courses', schema: 'sample_school', table_name: 'courses', read_only: true, columns: [] },
+      { name: 'sample_shop.orders', schema: 'sample_shop', table_name: 'orders', read_only: true, columns: [] },
+    ]
+    const data = { schema: 'user_123', tables, relationships: [] }
+    const markup = renderToStaticMarkup(createElement(SchemaGraph, { metadata: data, selectedTable: null }))
+    expect(markup).toContain('role="tablist"')
+    expect(markup).toContain('aria-label="กรองชุดข้อมูล ER"')
+    expect(markup).toContain('ทั้งหมด (3)')
+    expect(markup).toContain('ตารางส่วนตัว (1)')
+    expect(markup).toContain('School (1)')
+    expect(markup).toContain('Shop (1)')
+  })
 })
