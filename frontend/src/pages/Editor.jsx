@@ -410,11 +410,13 @@ export default function Editor() {
         <summary>ตารางที่ใช้งานได้ ({meta?.tables?.length ?? 0})</summary>
         {!meta?.tables?.length && <p className="muted small">ยังไม่มีตาราง เลือกชุดข้อมูลแล้วกดนำเข้า</p>}
         <p id="sample-sql-help" className="muted small">ตัวอย่างจะแทนที่ SQL ใน Editor</p>
-        {meta?.tables?.map((t) => <details key={tableKey(t, meta.schema)} open>
+        <div className="table-explorer-list">
+        {meta?.tables?.map((t) => <details key={tableKey(t, meta.schema)}>
           <summary><Icon name="table" size={16} />{t.name}{t.read_only && <span className="muted small"> — ตัวอย่างกลาง · อ่านอย่างเดียว</span>}</summary>
           <button className="link small" aria-describedby="sample-sql-help" disabled={busy} onClick={() => insertSample(t)}>ใส่ตัวอย่าง SQL</button>
           <ul>{t.columns.map((c) => <li key={c.name}>{c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /><span className="sr-only">Primary key: </span></span>}{c.name} <span className="muted small">{c.type}</span></li>)}</ul>
         </details>)}
+        </div>
         </details>
         {USE_MOCK && <details className="mock-tools">
           <summary>ซ้อมกรณีหมดอายุด้วย mock</summary>
