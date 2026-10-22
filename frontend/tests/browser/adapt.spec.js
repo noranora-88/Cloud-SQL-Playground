@@ -29,11 +29,11 @@ for (const width of [320, 390, 768, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     const sql = 'SELECT * FROM students LIMIT 2; -- ภาษาไทย 中文 😀 ' + 'long_identifier_'.repeat(16)
     await typeSql(page, sql)
-    page.once('dialog', async dialog => {
-      expect(dialog.message()).toContain('SQL')
-      await dialog.accept()
-    })
     await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
+    const modal = page.locator('.modal-card[role="dialog"]')
+    await expect(modal).toBeVisible()
+    await expect(modal.locator('#modal-desc')).toContainText('SQL')
+    await modal.getByRole('button', { name: /ยืนยัน/ }).click()
     // The deliberately long/commented fixture exceeds the mock SQL grammar;
     // its ERROR history must still preserve every character for reuse.
     await expect(page.locator('.message[role="alert"]')).toContainText('Mock รองรับ')

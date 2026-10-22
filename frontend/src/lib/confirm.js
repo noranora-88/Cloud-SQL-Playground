@@ -1,5 +1,4 @@
-// 1. Create lib/confirm.js
-let currentDialog = null;
+let dialogStack = [];
 const listeners = new Set();
 
 function notify() {
@@ -12,24 +11,39 @@ export const confirmStore = {
     return () => listeners.delete(listener);
   },
   get() {
-    return currentDialog;
+    return dialogStack[dialogStack.length - 1] || null;
   },
   confirm({ title = 'ยืนยันการดำเนินการ', message, confirmText = 'ยืนยัน', cancelText = 'ยกเลิก', danger = false }) {
+    const trigger = typeof document !== 'undefined' ? document.activeElement : null;
     return new Promise((resolve) => {
-      currentDialog = {
+      let resolved = false;
+      const dialogItem = {
         title,
         message,
         confirmText,
         cancelText,
         danger,
+        trigger,
         close: (result) => {
-          currentDialog = null;
+          if (resolved) return;
+          resolved = true;
+          dialogStack = dialogStack.filter((d) => d !== dialogItem);
           notify();
-          resolve(result);
+          if (trigger && typeof trigger.focus === 'function') {
+            setTimeout(() => trigger.focus(), 10);
+          }
+          resolve(Boolean(result));
         },
       };
+      dialogStack.push(dialogItem);
       notify();
     });
+  },
+  clear() {
+    const items = [...dialogStack];
+    dialogStack = [];
+    notify();
+    items.forEach((item) => item.close(false));
   },
 };
 

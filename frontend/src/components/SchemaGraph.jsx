@@ -49,50 +49,48 @@ export default function SchemaGraph({ metadata }) {
         </span>
       </div>
       <p id="er-text-alternative" className="sr-only">โครงสร้างแบบข้อความ: อ่านชื่อ คอลัมน์ ชนิดข้อมูล และ Primary key ใน “ตารางที่ใช้งานได้” ความสัมพันธ์ของ Foreign key อยู่ในรายการใต้แผนภาพ</p>
-      <div className="schema-graph-canvas">
-        <svg
-          style={{ width: `${diagramWidth * zoom}px`, height: `${diagramHeight * zoom}px`, minWidth: `${diagramWidth * zoom}px` }}
-          role="img"
-          aria-label="ER diagram แสดงตาราง คอลัมน์ และความสัมพันธ์"
-          aria-describedby="er-text-alternative"
-          viewBox={`0 0 ${diagramWidth} ${diagramHeight}`}
-        >
-          <defs>
-            <marker id="fk-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-              <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
-            </marker>
-          </defs>
-          {relationships.map((relation, index) => {
-            const fromKey = relationshipKey(relation, 'from', metadata)
-            const toKey = relationshipKey(relation, 'to', metadata)
-            const from = positions.get(fromKey)
-            const to = positions.get(toKey)
-            if (!from || !to) return null
-            const fromIndex = from.table.columns.findIndex((c) => c.name === relation.from_column)
-            const toIndex = to.table.columns.findIndex((c) => c.name === relation.to_column)
-            const y1 = from.y + 48 + Math.max(0, fromIndex) * ROW
-            const y2 = to.y + 48 + Math.max(0, toIndex) * ROW
-            const self = fromKey === toKey
-            return <path key={index} className={self ? 'fk-edge fk-self' : 'fk-edge'} markerEnd="url(#fk-arrow)"
-              d={edgePath(from, to, y1, y2)}>
-              <title>{relation.from_table}.{relation.from_column} → {relation.to_table}.{relation.to_column}</title>
-            </path>
-          })}
-          {tables.map((table) => {
-            const key = tableKey(table, metadata.schema)
-            const { x, y } = positions.get(key)
-            const tHeight = tableHeight(table)
-            return <g key={key} transform={`translate(${x}, ${y})`} className="er-table">
-              <rect width={WIDTH} height={tHeight} rx="8" />
-              <text x="14" y="25" className="er-title">{table.name}</text>
-              <line x1="0" x2={WIDTH} y1="35" y2="35" />
-              {table.columns.map((column, index) => <text key={column.name} x="14" y={52 + index * ROW}>
-                {column.is_primary_key ? 'PK · ' : ''}{column.name} · {column.type}
-              </text>)}
-            </g>
-          })}
-        </svg>
-      </div>
+      <svg
+        style={{ width: `${diagramWidth * zoom}px`, height: `${diagramHeight * zoom}px`, minWidth: `${diagramWidth * zoom}px` }}
+        role="img"
+        aria-label="ER diagram แสดงตาราง คอลัมน์ และความสัมพันธ์"
+        aria-describedby="er-text-alternative"
+        viewBox={`0 0 ${diagramWidth} ${diagramHeight}`}
+      >
+        <defs>
+          <marker id="fk-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="currentColor" />
+          </marker>
+        </defs>
+        {relationships.map((relation, index) => {
+          const fromKey = relationshipKey(relation, 'from', metadata)
+          const toKey = relationshipKey(relation, 'to', metadata)
+          const from = positions.get(fromKey)
+          const to = positions.get(toKey)
+          if (!from || !to) return null
+          const fromIndex = from.table.columns.findIndex((c) => c.name === relation.from_column)
+          const toIndex = to.table.columns.findIndex((c) => c.name === relation.to_column)
+          const y1 = from.y + 48 + Math.max(0, fromIndex) * ROW
+          const y2 = to.y + 48 + Math.max(0, toIndex) * ROW
+          const self = fromKey === toKey
+          return <path key={index} className={self ? 'fk-edge fk-self' : 'fk-edge'} markerEnd="url(#fk-arrow)"
+            d={edgePath(from, to, y1, y2)}>
+            <title>{relation.from_table}.{relation.from_column} → {relation.to_table}.{relation.to_column}</title>
+          </path>
+        })}
+        {tables.map((table) => {
+          const key = tableKey(table, metadata.schema)
+          const { x, y } = positions.get(key)
+          const tHeight = tableHeight(table)
+          return <g key={key} transform={`translate(${x}, ${y})`} className="er-table">
+            <rect width={WIDTH} height={tHeight} rx="8" />
+            <text x="14" y="25" className="er-title">{table.name}</text>
+            <line x1="0" x2={WIDTH} y1="35" y2="35" />
+            {table.columns.map((column, index) => <text key={column.name} x="14" y={52 + index * ROW}>
+              {column.is_primary_key ? 'PK · ' : ''}{column.name} · {column.type}
+            </text>)}
+          </g>
+        })}
+      </svg>
       <p className="muted small" style={{ marginTop: '12px' }}>PK = Primary key · ลูกศรจาก Foreign key ไปยังตารางที่อ้างอิง</p>
       {relationships.length > 0 && <ul className="relationship-list">
         {relationships.map((r, index) => <li key={index}>{r.from_table}.{r.from_column} → {r.to_table}.{r.to_column}</li>)}

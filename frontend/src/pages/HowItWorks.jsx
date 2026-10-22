@@ -40,7 +40,7 @@ export default function HowItWorks() {
             </div>
             <h3>สร้าง Playground ส่วนตัว</h3>
             <p className="bento-card-desc">
-              กดสร้าง Playground เพื่อรับ Schema ส่วนตัวบน AWS RDS PostgreSQL ทันที แยกสิทธิ์ด้วย Database Role เฉพาะผู้ใช้ ไม่ปะปนกับผู้อื่น พร้อมระบบหมดอายุอัตโนมัติ (TTL 2 ชั่วโมง)
+              กดสร้าง Playground เพื่อรับ Schema ส่วนตัวบน AWS RDS PostgreSQL ทันที แยกสิทธิ์ด้วย Database Role เฉพาะผู้ใช้ ไม่ปะปนกับผู้อื่น พร้อมระบบนับเวลาถอยหลัง (Idle Timeout 30 นาทีเมื่อไม่มีคำสั่งใหม่ และ Token เข้าสู่ระบบอายุ 2 ชั่วโมง)
             </p>
             <div className="mini-preview">
               <div className="mini-preview-row">
@@ -48,8 +48,8 @@ export default function HowItWorks() {
                 <span className="ok small" style={{ fontWeight: 600 }}>● พร้อมใช้งาน</span>
               </div>
               <div className="mini-preview-time">
-                <span className="small muted">หมดอายุใน:</span>
-                <span className="mini-countdown">01:59:59</span>
+                <span className="small muted">ไม่ใช้งานจะหมดอายุใน:</span>
+                <span className="mini-countdown">00:29:59</span>
               </div>
             </div>
           </div>
@@ -62,23 +62,23 @@ export default function HowItWorks() {
             </div>
             <h3>เลือกชุดข้อมูลตัวอย่าง</h3>
             <p className="bento-card-desc">
-              เลือกชุดข้อมูลที่พร้อมใช้งาน เช่น โรงเรียน (School), ร้านค้า (Store) หรือโรงพยาบาล (Hospital) ระบบจะสร้างตารางและโหลด Foreign Key ให้อัตโนมัติ
+              เลือกชุดข้อมูลที่พร้อมใช้งาน ได้แก่ โรงเรียน (School), ร้านค้า (Shop) หรือบริษัท (Company) ระบบจะสร้างตารางและเชื่อมโยง Foreign Key ให้อัตโนมัติ
             </p>
             <div className="mini-preview">
               <div className="dataset-chip active">
                 <Icon name="table" size={14} />
                 <span>School</span>
+                <span className="badge" style={{ marginLeft: 'auto' }}>4 ตาราง</span>
+              </div>
+              <div className="dataset-chip">
+                <Icon name="table" size={14} />
+                <span>Shop</span>
                 <span className="badge" style={{ marginLeft: 'auto' }}>5 ตาราง</span>
               </div>
               <div className="dataset-chip">
                 <Icon name="table" size={14} />
-                <span>Store</span>
-                <span className="badge" style={{ marginLeft: 'auto' }}>3 ตาราง</span>
-              </div>
-              <div className="dataset-chip">
-                <Icon name="table" size={14} />
-                <span>Hospital</span>
-                <span className="badge" style={{ marginLeft: 'auto' }}>4 ตาราง</span>
+                <span>Company</span>
+                <span className="badge" style={{ marginLeft: 'auto' }}>5 ตาราง</span>
               </div>
             </div>
           </div>
@@ -100,7 +100,7 @@ export default function HowItWorks() {
                 <span style={{ marginLeft: 'auto', font: '10px ui-monospace, monospace', opacity: 0.8 }}>Ctrl + Enter</span>
               </div>
               <pre style={{ padding: '12px 16px', fontSize: '12px', lineHeight: 1.6 }}>
-                <span>SELECT</span> student_name, gpa<br /><span>FROM</span> students<br /><span>WHERE</span> gpa &gt;= 3.50;
+                <span>SELECT</span> name, gpa<br /><span>FROM</span> students<br /><span>WHERE</span> gpa &gt;= 3.50;
               </pre>
             </div>
           </div>

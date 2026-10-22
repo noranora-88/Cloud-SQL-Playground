@@ -4,6 +4,7 @@ import Icon from './Icon.jsx'
 
 export default function ConfirmModal() {
   const dialog = useSyncExternalStore(confirmStore.subscribe, () => confirmStore.get())
+  const modalCardRef = useRef(null)
   const confirmBtnRef = useRef(null)
 
   useEffect(() => {
@@ -12,10 +13,32 @@ export default function ConfirmModal() {
         if (e.key === 'Escape') {
           e.preventDefault()
           dialog.close(false)
+          return
+        }
+        if (e.key === 'Tab' && modalCardRef.current) {
+          const focusables = modalCardRef.current.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+          if (!focusables.length) return
+          const first = focusables[0]
+          const last = focusables[focusables.length - 1]
+
+          if (e.shiftKey) {
+            if (document.activeElement === first || !modalCardRef.current.contains(document.activeElement)) {
+              e.preventDefault()
+              last.focus()
+            }
+          } else {
+            if (document.activeElement === last || !modalCardRef.current.contains(document.activeElement)) {
+              e.preventDefault()
+              first.focus()
+            }
+          }
         }
       }
+
       window.addEventListener('keydown', handleKeyDown)
-      const timer = setTimeout(() => confirmBtnRef.current?.focus(), 50)
+      const timer = setTimeout(() => confirmBtnRef.current?.focus(), 20)
       return () => {
         clearTimeout(timer)
         window.removeEventListener('keydown', handleKeyDown)
@@ -32,6 +55,7 @@ export default function ConfirmModal() {
       role="presentation"
     >
       <div
+        ref={modalCardRef}
         className="modal-card"
         role="dialog"
         aria-modal="true"
