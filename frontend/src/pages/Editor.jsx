@@ -76,6 +76,8 @@ export default function Editor() {
   const activeRef = useRef(null)
   const [done, setDone] = useState(() => readDone(markStorage(), userId))
   const [activeId, setActiveId] = useState(null)
+  const [selectedTable, setSelectedTable] = useState(null)
+  const tableRefs = useRef({})
   const [reveal, setReveal] = useState(0)
   const left = useCountdown(session)
   const warning = isIdleWarning(session, left)
@@ -299,6 +301,22 @@ export default function Editor() {
     setNotice(`เลือกโจทย์ “${exercise.title}” แล้ว โจทย์อยู่เหนือ editor`)
     setReveal((count) => count + 1)
   }
+  const handleSelectTable = (tableName) => {
+    setSelectedTable((prev) => (prev === tableName ? null : tableName))
+    if (erExpanded) setErExpanded(false)
+    setTimeout(() => {
+      const el = tableRefs.current[tableName]
+      if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    }, 50)
+  }
+  const copyInspectorName = async (text, label) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      setNotice(`คัดลอก ${label} "${text}" แล้ว สามารถกด Ctrl/⌘ + V เพื่อวางใน Editor`)
+    } catch {
+      setNotice(`ชื่อ ${label}: ${text}`)
+    }
+  }
   const insertSample = async (table) => {
     const next = sampleSql(table)
     if (sql === next) {
@@ -412,15 +430,72 @@ export default function Editor() {
         </div>
         <p className="small muted"><span id="import-impact">นำเข้า: แทนตารางและข้อมูลของชุดที่เลือก</span><br /><span id="reset-impact">รีเซ็ต: ลบตารางส่วนตัวทั้งหมด แล้วนำเข้าชุดที่เลือก</span></p>
         <details><summary>ผลของนำเข้าและรีเซ็ต</summary><p className="small muted">ตารางที่ถูกแทนหรือลบจะทำให้ view ที่อ้างตารางนั้นถูกลบด้วย</p></details>
-        <details className="table-explorer" open={window.matchMedia('(min-width: 601px)').matches}>
+        <details className="table-explorer" open={window.matchMedia('(min-width: 601px)').matches || Boolean(selectedTable)}>
         <summary>ตารางที่ใช้งานได้ ({meta?.tables?.length ?? 0})</summary>
         {!meta?.tables?.length && <p className="muted small">ยังไม่มีตาราง เลือกชุดข้อมูลแล้วกดนำเข้า</p>}
-        <p id="sample-sql-help" className="muted small">ตัวอย่างจะแทนที่ SQL ใน Editor</p>
-        {meta?.tables?.map((t) => <details key={tableKey(t, meta.schema)} open>
-          <summary><Icon name="table" size={16} />{t.name}{t.read_only && <span className="muted small"> — ตัวอย่างกลาง · อ่านอย่างเดียว</span>}</summary>
-          <button className="link small" aria-describedby="sample-sql-help" disabled={busy} onClick={() => insertSample(t)}>ใส่ตัวอย่าง SQL</button>
-          <ul>{t.columns.map((c) => <li key={c.name}>{c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /><span className="sr-only">Primary key: </span></span>}{c.name} <span className="muted small">{c.type}</span></li>)}</ul>
-        </details>)}
+        <p id="sample-sql-help" className="muted small">ตัวอย่างจะแทนที่ SQL ใน Editor · กด "คัดลอก" เพื่อนำชื่อไปพิมพ์ต่อ</p>
+        {meta?.tables?.map((t) => {
+          const isSelected = selectedTable === t.name
+          const outgoingFks = (meta?.relationships ?? []).filter((r) => r.from_table === t.name)
+          return (
+            <details
+              key={tableKey(t, meta.schema)}
+              ref={(el) => { if (el) tableRefs.current[t.name] = el }}
+              open={isSelected || true}
+              style={isSelected ? {
+                borderLeft: '3px solid var(--accent, #2563eb)',
+                background: '#eff6ff',
+                borderRadius: '6px',
+                padding: '4px 6px',
+                margin: '4px 0',
+              } : undefined}
+            >
+              <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span>
+                  <Icon name="table" size={16} />
+                  <strong>{t.name}</strong>
+                  {t.read_only && <span className="muted small"> — ตัวอย่างกลาง · อ่านอย่างเดียว</span>}
+                  {isSelected && <span className="small" style={{ color: 'var(--accent, #2563eb)', marginLeft: '6px' }}>● เลือกจาก ER</span>}
+                </span>
+                <button
+                  type="button"
+                  className="link small"
+                  title={`คัดลอกชื่อตาราง ${t.name}`}
+                  onClick={(e) => { e.stopPropagation(); copyInspectorName(t.name, 'ตาราง') }}
+                  style={{ fontSize: '11.5px', textDecoration: 'none' }}
+                >
+                  คัดลอกชื่อ
+                </button>
+              </summary>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0' }}>
+                <button className="link small" aria-describedby="sample-sql-help" disabled={busy} onClick={() => insertSample(t)}>ใส่ตัวอย่าง SQL</button>
+              </div>
+              <ul>
+                {t.columns.map((c) => {
+                  const fk = outgoingFks.find((r) => r.from_column === c.name)
+                  return (
+                    <li key={c.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                      <span>
+                        {c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /><span className="sr-only">Primary key: </span></span>}
+                        <code>{c.name}</code> <span className="muted small">{c.type}</span>
+                        {fk && <span className="muted small" title={`Foreign key to ${fk.to_table}.${fk.to_column}`} style={{ color: 'var(--accent, #2563eb)', fontWeight: 500 }}>{isSelected ? ` → ${fk.to_table}(${fk.to_column})` : ' (FK)'}</span>}
+                      </span>
+                      <button
+                        type="button"
+                        className="link small"
+                        title={`คัดลอกชื่อคอลัมน์ ${c.name}`}
+                        onClick={() => copyInspectorName(c.name, 'คอลัมน์')}
+                        style={{ fontSize: '11px', textDecoration: 'none', color: 'var(--muted)' }}
+                      >
+                        คัดลอก
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
+            </details>
+          )
+        })}
         </details>
         {USE_MOCK && <details className="mock-tools">
           <summary>ซ้อมกรณีหมดอายุด้วย mock</summary>
@@ -433,16 +508,19 @@ export default function Editor() {
         <div className="workspace-heading"><div><h1>SQL Editor</h1><p className="muted">เขียน query ทดลองกับข้อมูล แล้วดูผลลัพธ์</p></div><span className="shortcut"><kbd>Ctrl / ⌘</kbd><kbd>Enter</kbd></span></div>
         {!session && !busy && <p className="empty-state">เริ่มจากสร้าง Playground แล้วนำเข้าชุดข้อมูลเพื่อทดลอง SQL</p>}
         {activeExercise && <section className="active-exercise" ref={activeRef} aria-label="โจทย์ที่กำลังทำ">
-          <div className="exercise-head">
-            <h2>{activeExercise.title}</h2>
-            <span className="active-tools">
-              <label className="inline small"><input type="checkbox" checked={done.has(activeExercise.id)} aria-label={`ทำแล้ว: ${activeExercise.title}`}
+          <div className="exercise-head" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+            <h2 style={{ margin: 0, fontSize: '15px', fontWeight: 600 }}>{activeExercise.title}</h2>
+            <span className="active-tools" style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+              <label className="inline small" style={{ margin: 0, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '6px' }}><input type="checkbox" checked={done.has(activeExercise.id)} aria-label={`ทำแล้ว: ${activeExercise.title}`}
                 onChange={() => toggleExercise(activeExercise.id)} /> ทำแล้ว</label>
-              <button className="link small" onClick={() => { setActiveId(null); editorRef.current?.focus() }}>ปิดโจทย์</button>
+              <button className="link small" style={{ padding: '2px 6px' }} onClick={() => { setActiveId(null); editorRef.current?.focus() }}>ปิดโจทย์</button>
             </span>
           </div>
-          <p>{activeExercise.prompt}</p>
-          {activeExercise.hint && <details><summary>ดูคำใบ้</summary><p className="small">{activeExercise.hint}</p></details>}
+          <p style={{ margin: '8px 0 0', fontSize: '13.5px', color: 'var(--text)', lineHeight: 1.5 }}>{activeExercise.prompt}</p>
+          {activeExercise.hint && <details style={{ marginTop: '10px' }}>
+            <summary style={{ cursor: 'pointer', color: 'var(--accent)', fontWeight: 500, fontSize: '13px' }}>ดูคำใบ้</summary>
+            <p className="small" style={{ margin: '6px 0 0 12px', padding: '6px 10px', background: 'var(--surface-subtle)', borderRadius: '6px', borderLeft: '3px solid var(--accent)', color: 'var(--text)' }}>{activeExercise.hint}</p>
+          </details>}
         </section>}
         <div id="sql-workbench" className="workbench"><div className="query-column">
         <div className={`query-panel ${editorExpanded ? 'is-expanded' : ''}`} ref={queryPanelRef}><div className="query-panel-header"><span><Icon name="code" size={17} />Query.sql</span><div className="query-panel-tools"><span className="small muted">PostgreSQL</span><button className="secondary" aria-expanded={editorExpanded} aria-controls="sql-input-area" onClick={() => setEditorExpanded((expanded) => !expanded)}>{editorExpanded ? 'ย่อพื้นที่ SQL' : 'ขยายพื้นที่ SQL'}</button></div></div><div id="sql-input-area" className="monaco">
@@ -501,7 +579,7 @@ export default function Editor() {
           </table></div> : <p>{statementOutcome(result)}</p>}
           {result.explain && <details><summary>Execution plan</summary><pre className="explain">{JSON.stringify(result.explain, null, 2)}</pre></details>}
         </section>}
-        </div><section id="schema-panel" role="tabpanel" aria-labelledby="schema-tab" className="graph-panel" aria-label="แผนภาพฐานข้อมูล" hidden={panelTab !== 'schema'}><div className="er-tools"><button className="secondary er-expand" aria-expanded={erExpanded} aria-controls="sql-workbench playground-settings" onClick={() => { erTogglePending.current = true; setErExpanded((expanded) => !expanded) }}>{erExpanded ? 'ย่อพื้นที่ ER' : 'ขยายพื้นที่ ER'}</button><span className="small muted">{erExpanded ? 'ย่อเพื่อกลับไปยังแผงชุดข้อมูล' : 'ขยายเต็มพื้นที่ทำงานและซ่อนแผงชุดข้อมูลชั่วคราว'}</span></div><SchemaGraph metadata={meta} /></section><section id="exercises-panel" role="tabpanel" aria-labelledby="exercises-tab" className="exercise-panel" hidden={panelTab !== 'exercises'}><ExercisePanel dataset={selectedDataset} metadata={meta} done={done} activeId={activeExercise?.id} mock={USE_MOCK} onToggleDone={toggleExercise} onStart={startExercise} onUse={insertSolution} /></section></div></div>
+        </div><section id="schema-panel" role="tabpanel" aria-labelledby="schema-tab" className="graph-panel" aria-label="แผนภาพฐานข้อมูล" hidden={panelTab !== 'schema'}><div className="er-tools"><button className="secondary er-expand" aria-expanded={erExpanded} aria-controls="sql-workbench playground-settings" onClick={() => { erTogglePending.current = true; setErExpanded((expanded) => !expanded) }}>{erExpanded ? 'ย่อพื้นที่ ER' : 'ขยายพื้นที่ ER'}</button><span className="small muted">{erExpanded ? 'ย่อเพื่อกลับไปยังแผงชุดข้อมูล' : 'ขยายเต็มพื้นที่ทำงานและซ่อนแผงชุดข้อมูลชั่วคราว'}</span></div><SchemaGraph metadata={meta} selectedTable={selectedTable} onSelectTable={handleSelectTable} /></section><section id="exercises-panel" role="tabpanel" aria-labelledby="exercises-tab" className="exercise-panel" hidden={panelTab !== 'exercises'}><ExercisePanel dataset={selectedDataset} metadata={meta} done={done} activeId={activeExercise?.id} mock={USE_MOCK} onToggleDone={toggleExercise} onStart={startExercise} onUse={insertSolution} /></section></div></div>
       </section>
     </main>
   )

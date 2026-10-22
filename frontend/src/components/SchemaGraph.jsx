@@ -5,7 +5,7 @@ const ROW = 24
 const columnsPerRow = 2
 const V_GAP = 32
 
-export default function SchemaGraph({ metadata }) {
+export default function SchemaGraph({ metadata, selectedTable = null, onSelectTable = null }) {
   const [zoom, setZoom] = useState(1)
   const tables = metadata?.tables ?? []
   if (!tables.length) return <p className="muted">นำเข้าชุดข้อมูลเพื่อดูแผนภาพความสัมพันธ์</p>
@@ -39,7 +39,7 @@ export default function SchemaGraph({ metadata }) {
   return (
     <div className="schema-graph" role="region" aria-label="เลื่อนแผนภาพ ER" tabIndex={0}>
       <div className="schema-graph-header">
-        <p className="muted small">ตารางทั้งหมด ({tables.length}) · ใช้ปุ่มย่อ/ขยายเพื่อดูภาพรวมหรืออ่านรายละเอียด</p>
+        <p className="muted small">ตารางทั้งหมด ({tables.length}) · คลิกตารางในแผนภาพเพื่อดูรายละเอียดในแถบด้านซ้าย</p>
         <span className="er-zoom">
           <button type="button" className="secondary" onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.15).toFixed(2))))} title="ย่อขนาด">-</button>
           <span>{Math.round(zoom * 100)}%</span>
@@ -72,19 +72,59 @@ export default function SchemaGraph({ metadata }) {
           const y1 = from.y + 48 + Math.max(0, fromIndex) * ROW
           const y2 = to.y + 48 + Math.max(0, toIndex) * ROW
           const self = fromKey === toKey
-          return <path key={index} className={self ? 'fk-edge fk-self' : 'fk-edge'} markerEnd="url(#fk-arrow)"
-            d={edgePath(from, to, y1, y2)}>
-            <title>{relation.from_table}.{relation.from_column} → {relation.to_table}.{relation.to_column}</title>
+          const isConnected = Boolean(selectedTable && (relation.from_table === selectedTable || relation.to_table === selectedTable))
+          return <path
+            key={index}
+            className={self ? 'fk-edge fk-self' : 'fk-edge'}
+            markerEnd="url(#fk-arrow)"
+            d={edgePath(from, to, y1, y2)}
+            style={isConnected ? { stroke: 'var(--accent, #2563eb)', strokeWidth: 3 } : undefined}
+          >
+            <title>{`${relation.from_table}.${relation.from_column} → ${relation.to_table}.${relation.to_column}`}</title>
           </path>
         })}
         {tables.map((table) => {
           const key = tableKey(table, metadata.schema)
           const { x, y } = positions.get(key)
           const tHeight = tableHeight(table)
-          return <g key={key} transform={`translate(${x}, ${y})`} className="er-table">
-            <rect width={WIDTH} height={tHeight} rx="8" />
-            <text x="14" y="25" className="er-title">{table.name}</text>
-            <line x1="0" x2={WIDTH} y1="35" y2="35" />
+          const isSelected = selectedTable === table.name
+          return <g
+            key={key}
+            transform={`translate(${x}, ${y})`}
+            className={`er-table${isSelected ? ' selected' : ''}`}
+            role="button"
+            tabIndex={0}
+            aria-label={`เลือกตาราง ${table.name}`}
+            aria-pressed={isSelected}
+            onClick={() => onSelectTable?.(table.name)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onSelectTable?.(table.name)
+              }
+            }}
+            style={{ cursor: 'pointer', outline: 'none' }}
+          >
+            <rect
+              width={WIDTH}
+              height={tHeight}
+              rx="8"
+              style={{
+                stroke: isSelected ? 'var(--accent, #2563eb)' : '#cbd5e1',
+                strokeWidth: isSelected ? 2.5 : 1,
+                filter: isSelected ? 'drop-shadow(0 4px 10px rgba(37,99,235,0.22))' : undefined,
+                transition: 'stroke 0.15s, stroke-width 0.15s',
+              }}
+            />
+            <text
+              x="14"
+              y="25"
+              className="er-title"
+              style={{ fill: isSelected ? 'var(--accent, #2563eb)' : '#0f172a' }}
+            >
+              {table.name}{isSelected ? ' (เลือกอยู่)' : ''}
+            </text>
+            <line x1="0" x2={WIDTH} y1="35" y2="35" style={{ stroke: isSelected ? '#93c5fd' : '#e2e8f0' }} />
             {table.columns.map((column, index) => <text key={column.name} x="14" y={52 + index * ROW}>
               {column.is_primary_key ? 'PK · ' : ''}{column.name} · {column.type}
             </text>)}
