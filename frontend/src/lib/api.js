@@ -25,13 +25,17 @@ export function tokenExpiry(token) {
 export const auth = {
   get token() { return sessionStorage.getItem(TOKEN_KEY) },
   get userId() { return sessionStorage.getItem('sqlpg_user_id') },
+  get role() { return sessionStorage.getItem('sqlpg_role') },
   get expiresAt() { return tokenExpiry(this.token) || Number(sessionStorage.getItem('sqlpg_auth_expires_at')) || null },
   get sessionExpiresAt() { return Number(sessionStorage.getItem('sqlpg_auth_session_expires_at')) || null },
   get now() { return Date.now() / 1000 + (Number(sessionStorage.getItem('sqlpg_auth_clock_offset')) || 0) },
   set(token, userId, timing = {}) {
+    if (typeof timing === 'string') timing = { role: timing }
     sessionStorage.setItem(TOKEN_KEY, token)
     if (userId) sessionStorage.setItem('sqlpg_user_id', userId)
     else sessionStorage.removeItem('sqlpg_user_id')
+    if (timing.role) sessionStorage.setItem('sqlpg_role', timing.role)
+    else sessionStorage.removeItem('sqlpg_role')
     const expires = Number(timing.expires_at) || tokenExpiry(token)
     if (expires) sessionStorage.setItem('sqlpg_auth_expires_at', expires)
     else sessionStorage.removeItem('sqlpg_auth_expires_at')
@@ -42,7 +46,7 @@ export const auth = {
     notifyAuth()
   },
   clear() {
-    for (const key of [TOKEN_KEY, 'sqlpg_user_id', 'sqlpg_auth_expires_at', 'sqlpg_auth_clock_offset', 'sqlpg_auth_session_expires_at']) sessionStorage.removeItem(key)
+    for (const key of [TOKEN_KEY, 'sqlpg_user_id', 'sqlpg_role', 'sqlpg_auth_expires_at', 'sqlpg_auth_clock_offset', 'sqlpg_auth_session_expires_at']) sessionStorage.removeItem(key)
     notifyAuth()
   },
   expire() {
@@ -108,6 +112,9 @@ async function request(method, path, body, retried = false) {
 }
 
 export const api = {
+  adminUsers: (cursor) => request('GET', '/admin/users' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')),
+  adminCreateUser: (email, password) => request('POST', '/admin/users', { email, password }),
+  adminPlaygrounds: (cursor) => request('GET', '/admin/playgrounds' + (cursor ? `?cursor=${encodeURIComponent(cursor)}` : '')),
   login: (email, password) => request('POST', '/auth/login', { email, password }),
   renewAuth: () => request('POST', '/auth/renew'),
   register: (email, password) => request('POST', '/auth/register', { email, password }),

@@ -41,6 +41,9 @@ PUBLIC_ROUTES = [
 ]
 
 PROTECTED_ROUTES = [
+    "GET /admin/users",
+    "POST /admin/users",
+    "GET /admin/playgrounds",
     "GET /session",
     "POST /session",
     "DELETE /session",

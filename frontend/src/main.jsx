@@ -11,6 +11,7 @@ import AuthSession from './components/AuthSession.jsx'
 import './styles.css'
 
 const Editor = lazy(() => import('./pages/Editor.jsx'))
+const Admin = lazy(() => import('./pages/Admin.jsx'))
 
 function RouteTitle() {
   const { pathname } = useLocation()
@@ -41,6 +42,7 @@ export function Layout({ children }) {
         <nav aria-label="หน้าทำงาน">
           <NavLink to="/" end><Icon name="code" />Editor</NavLink>
           <NavLink to="/history"><Icon name="history" />History</NavLink>
+          {auth.role === 'admin' && <NavLink to="/admin"><Icon name="database" />Admin</NavLink>}
         </nav>
         <div className="rail-bottom"><p>ฝึก SQL ในพื้นที่ของคุณ</p><button className="logout" onClick={logout}><Icon name="logout" />ออกจากระบบ</button></div>
       </aside>
@@ -59,6 +61,7 @@ createRoot(document.getElementById('root')).render(
         <Route path="/share/:id" element={<Shared />} />
         <Route path="/" element={<Protected><Layout><Editor /></Layout></Protected>} />
         <Route path="/history" element={<Protected><Layout><History /></Layout></Protected>} />
+        <Route path="/admin" element={<Protected><Layout><Admin /></Layout></Protected>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>

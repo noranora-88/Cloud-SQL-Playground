@@ -3,6 +3,7 @@ const now = () => Math.floor(Date.now() / 1000)
 const STATE_KEY = 'sqlpg_mock_workspaces_v2'
 const SHARES_KEY = 'sqlpg_mock_shares_v2'
 const USERS = {
+  'admin@test.com': { id: 'fedcba987654', password: 'Demo#2026', role: 'admin' },
   'student1@test.com': { id: '0123456789ab', password: 'Demo#2026' },
   'student2@test.com': { id: 'abcdef012345', password: 'Demo#2026' },
 }
@@ -101,7 +102,7 @@ export async function mockRequest(method, rawPath, body, token) {
     if (!body?.email || !body?.password) return R(400, { error: { code: 'BAD_REQUEST', message: 'email and password are required' } })
     const user = USERS[body.email.trim().toLowerCase()]
     if (!user || user.password !== body.password) return R(401, { error: { code: 'UNAUTHORIZED', message: 'Incorrect email or password' } })
-    return R(200, { token: `mock.${user.id}.${now() + 7200}.${now()}`, role: 'student', user_id: user.id, expires_at: now() + 7200, server_time: now(), session_expires_at: now() + 86400 })
+    return R(200, { token: `mock.${user.id}.${now() + 7200}.${now()}`, role: user.role || 'student', user_id: user.id, expires_at: now() + 7200, server_time: now(), session_expires_at: now() + 86400 })
   }
   if (path === '/api/playground/share' && method === 'GET') {
     const found = read(localStorage, SHARES_KEY)[params.get('id')]
@@ -115,10 +116,27 @@ export async function mockRequest(method, rawPath, body, token) {
     const cap = started + 86400
     if (previous >= cap || now() >= cap) return R(401, { message: 'Unauthorized' })
     const expires = previous - now() > 300 ? previous : Math.min(now() + 7200, cap)
-    return R(200, { token: `mock.${userId}.${expires}.${started}`, role: 'student', user_id: userId, expires_at: expires, server_time: now(), session_expires_at: cap })
+    const user = Object.values(USERS).find((u) => u.id === userId)
+    return R(200, { token: `mock.${userId}.${expires}.${started}`, role: user.role || 'student', user_id: userId, expires_at: expires, server_time: now(), session_expires_at: cap })
   }
   if (!userId) return R(401, { message: 'Unauthorized' })
   const state = read(sessionStorage, STATE_KEY)
+  if (path.startsWith('/admin/')) {
+    const user = Object.values(USERS).find((u) => u.id === userId)
+    if (user?.role !== 'admin') return R(403, { error: { code: 'FORBIDDEN', message: 'หน้านี้สำหรับผู้ดูแลระบบเท่านั้น' } })
+    if (path === '/admin/users' && method === 'POST') {
+      const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : ''
+      if (Object.keys(body || {}).some((k) => !['email', 'password'].includes(k)) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || typeof body?.password !== 'string' || body.password.length < 8 || body.password.length > 128 || !body.password.trim()) return R(400, { error: 'รูปแบบอีเมลหรือรหัสผ่านไม่ถูกต้อง' })
+      if (USERS[email]) return R(409, { error: { code: 'USER_EXISTS', message: 'อีเมลนี้มีบัญชีอยู่แล้ว' } })
+      const id = crypto.randomUUID().replaceAll('-', '').slice(0, 12)
+      USERS[email] = { id, password: body.password, role: 'student' }
+      return R(201, { user: { email, user_id: id, role: 'student', status: 'ACTIVE', enabled: true } })
+    }
+    if (method !== 'GET') return R(405, { error: 'รองรับการดูข้อมูลเท่านั้น' })
+    if (path === '/admin/users') return R(200, { items: Object.entries(USERS).map(([email, u]) => ({ email, user_id: u.id, role: u.role || 'student' })), next_cursor: null })
+    if (path === '/admin/playgrounds') return R(200, { items: Object.entries(state).filter(([, w]) => w.session).map(([id, w]) => ({ user_id: id, schema_name: `user_${id}`, status: 'ACTIVE', ...w.session })), next_cursor: null })
+    return R(404, { error: 'ไม่พบข้อมูล' })
+  }
   const workspace = state[userId] ?? { session: null, dataset: null, history: [] }
   state[userId] = workspace
   if (workspace.session && workspace.session.last_active_at + 1800 <= now()) {

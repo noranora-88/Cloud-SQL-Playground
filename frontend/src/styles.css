@@ -6,6 +6,21 @@
 @import '@fontsource/noto-sans-thai/thai-500.css';
 @import '@fontsource/noto-sans-thai/thai-600.css';
 
+.admin-page { max-width: 1280px; margin-inline: auto; }
+.admin-heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.admin-heading h1 { margin: 0; }
+.admin-tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+.admin-panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+.admin-panel h2 { margin-top: 0; }
+.admin-create { margin-bottom: 20px; }
+.admin-create-form { display: flex; align-items: end; flex-wrap: wrap; gap: 16px; }
+.admin-create-form label { flex: 1 1 240px; margin: 0; }
+.admin-create-form input { display: block; width: 100%; margin-top: 6px; }
+.admin-create-form button { min-height: 44px; margin-bottom: 0; }
+.admin-pagination { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 20px; }
+.admin-panel td { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .admin-heading { align-items: start; flex-direction: column; } .admin-panel { padding: 14px; } .admin-pagination { align-items: start; flex-direction: column; } }
+
 :root {
   color-scheme: light;
   --bg: #f4f6fa; --panel: #fff; --text: #19283d; --muted: #596b83;

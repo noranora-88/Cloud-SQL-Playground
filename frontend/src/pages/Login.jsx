@@ -30,12 +30,12 @@ export default function Login() {
         setInfo('สมัครสำเร็จ เข้าสู่ระบบได้เลย')
       } else {
         const response = await api.login(email, password)
-        const { token, user_id } = response
+        const { token, user_id, role } = response
         sessionStorage.removeItem('sqlpg_auth_notice')
         auth.set(token, user_id, response)
         const returnTo = sessionStorage.getItem('sqlpg_auth_return')
         sessionStorage.removeItem('sqlpg_auth_return')
-        navigate(returnTo === '/history' ? '/history' : '/')
+        navigate(role === 'admin' ? '/admin' : returnTo === '/history' ? '/history' : '/')
       }
     } catch (err) {
       // Registration remains optional until its API route is deployed.
