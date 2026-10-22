@@ -8,6 +8,7 @@ import monaco, { syncEditorTextStyles } from '../lib/monaco.js'
 import { api, auth, USE_MOCK } from '../lib/api.js'
 import { expireMockSession } from '../lib/mock.js'
 import { downloadCsv } from '../lib/csv.js'
+import { downloadSql, downloadResultJson } from '../lib/exports.js'
 import { readDraft, writeDraft, removeDraft } from '../lib/draft.js'
 import { formatCountdown, isIdleWarning, remainingSeconds } from '../lib/session.js'
 import { resultCount, resultSummary, statementOutcome, truncationNote } from '../lib/result.js'
@@ -255,6 +256,9 @@ export default function Editor() {
     })
   }
   runRef.current = run
+  const exportFile = (download) => {
+    try { download() } catch { setError('สร้างไฟล์ดาวน์โหลดไม่ได้ ลองอีกครั้ง หรือคัดลอก SQL ที่ต้องการเก็บ') }
+  }
   const share = () => guard(async () => {
     const r = await api.share({ sql, dataset_id: datasetId, title: 'My query' })
     setShareUrl(`${window.location.origin}/share/${encodeURIComponent(r.share_id)}`)
@@ -452,7 +456,10 @@ export default function Editor() {
           <button onClick={run} disabled={busy || !session || !sql.trim()}><Icon name="play" size={16} />รัน SQL</button>
           <label className="inline"><input type="checkbox" aria-describedby="explain-help" checked={explain} onChange={(e) => setExplain(e.target.checked)} /> Explain</label>
           <button className="secondary" aria-describedby="share-scope" onClick={share} disabled={busy || !session || !sql.trim()}>แชร์ SQL สาธารณะ</button>
-          <button className="secondary" onClick={() => downloadCsv(result.columns, result.rows)} disabled={busy || !result?.columns?.length}>Export CSV</button>
+          <button className="secondary" aria-describedby="export-scope" title="เก็บคำสั่งใน Editor เป็นไฟล์ .sql ไม่ใช่สำรองฐานข้อมูล" onClick={() => exportFile(() => downloadSql(sql))} disabled={busy || !sql.trim()}>Download SQL</button>
+          <button className="secondary" aria-describedby="export-scope" title="เก็บเฉพาะแถวผลลัพธ์ที่แสดง" onClick={() => downloadCsv(result.columns, result.rows)} disabled={busy || !result?.columns?.length}>Export CSV</button>
+          <button className="secondary" aria-describedby="export-scope" title="เก็บเฉพาะแถวผลลัพธ์ที่แสดง พร้อมสถานะผลลัพธ์ถูกตัด" onClick={() => exportFile(() => downloadResultJson(result))} disabled={busy || !result?.columns?.length}>Export JSON</button>
+          <span id="export-scope" className="sr-only">SQL เก็บคำสั่งใน Editor · CSV/JSON เก็บเฉพาะผลลัพธ์ที่แสดง ไม่ใช่สำรองฐานข้อมูล</span>
           {busy && <span className="muted small" role="status">กำลังดำเนินการ…</span>}
         </div>
         <div className="query-panel-footer">
