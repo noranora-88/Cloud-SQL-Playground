@@ -93,11 +93,11 @@ for (const width of [320, 768, 1024, 1440]) {
   })
 }
 
-test('very short desktop rail keeps logout reachable by local scrolling', async ({ page }) => {
+test('very short desktop layout keeps logout reachable in topbar', async ({ page }) => {
   await page.setViewportSize({ width: 1265, height: 360 })
   await provision(page)
   const logout = page.getByRole('button', { name: 'ออกจากระบบ', exact: true })
   await logout.focus()
   await expect(logout).toBeInViewport({ ratio: 1 })
-  await expect(page.locator('.app-rail')).toHaveCSS('overflow-y', 'auto')
+  await expect(page.locator('.topbar')).toBeVisible()
 })

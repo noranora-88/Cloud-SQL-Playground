@@ -77,6 +77,6 @@ test('form boundaries and keyboard focus contrast remain visible on light and da
   expect(ratio(await select.evaluate(e => getComputedStyle(e).outlineColor), 'rgb(244, 246, 250)')).toBeGreaterThanOrEqual(3)
   const nav = page.getByRole('link', { name: 'Editor', exact: true })
   await nav.focus()
-  const colors = await nav.evaluate(e => ({ ring: getComputedStyle(e).outlineColor, surface: getComputedStyle(e.closest('.app-rail')).backgroundColor }))
+  const colors = await nav.evaluate(e => ({ ring: getComputedStyle(e).outlineColor, surface: getComputedStyle(e.closest('.quiet-nav') || e.closest('.topbar')).backgroundColor }))
   expect(ratio(colors.ring, colors.surface)).toBeGreaterThanOrEqual(3)
 })

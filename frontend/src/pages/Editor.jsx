@@ -1,3 +1,4 @@
+import { confirmModal } from '../lib/confirm.js'
 import { sampleSql } from '../lib/sample-sql.js'
 import { tableKey } from '../lib/graph.js'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -200,10 +201,20 @@ export default function Editor() {
     await refreshMeta()
   })
   const loadDataset = (reset) => guard(async () => {
-    if (reset && !window.confirm(`รีเซ็ตจะลบตารางส่วนตัวทั้งหมด แล้วนำเข้าชุด ${datasetName(datasets.find((d) => d.dataset_id === datasetId))} ยืนยันรีเซ็ตหรือไม่?`)) return
+    if (reset && !await confirmModal({
+      title: 'รีเซ็ตตารางส่วนตัว',
+      message: `การรีเซ็ตจะลบตารางส่วนตัวทั้งหมด แล้วนำเข้าชุด ${datasetName(datasets.find((d) => d.dataset_id === datasetId))} ยืนยันหรือไม่?`,
+      confirmText: 'รีเซ็ตและนำเข้า',
+      danger: true,
+    })) return
     const target = datasets.find((d) => d.dataset_id === datasetId)
     const replacing = meta?.tables?.some((t) => !t.read_only && (target?.tables ?? []).includes(t.table_name ?? t.name))
-    if (!reset && replacing && !window.confirm(`นำเข้าชุด ${datasetName(target)} จะลบและแทนตารางส่วนตัวของชุดนี้ ข้อมูลที่แก้ไว้จะหาย ตรวจชุดข้อมูลแล้ว ยืนยันนำเข้าหรือไม่?`)) return
+    if (!reset && replacing && !await confirmModal({
+      title: 'แทนที่ชุดข้อมูล',
+      message: `นำเข้าชุด ${datasetName(target)} จะลบและแทนตารางส่วนตัวของชุดนี้ ข้อมูลที่แก้ไว้จะหาย ยืนยันนำเข้าหรือไม่?`,
+      confirmText: 'นำเข้าและแทนที่',
+      danger: true,
+    })) return
     const r = await (reset ? api.resetDataset(datasetId) : api.importDataset(datasetId))
     setResult(null)
     setPanelTab('schema')
@@ -221,9 +232,15 @@ export default function Editor() {
       : 'Playground เดิมถูกลบไปแล้ว สร้างพื้นที่ว่างใหม่ให้แล้ว นำเข้าชุดข้อมูลก่อนรัน SQL')
     if (renewed.created_at !== session.created_at) { setResult(null); await refreshMeta() }
   })
-  const run = () => {
+  const run = async () => {
     if (busy || !session || !sql.trim()) return
-    if (requiresSqlReview(sql) && !window.confirm('คำสั่งนี้อาจเปลี่ยนหรือลบข้อมูล หรือมีการเรียกฟังก์ชัน ตรวจ SQL ใน Editor แล้ว ยืนยันรันหรือไม่? เลือกยกเลิกเพื่อกลับไปแก้ไข')) return
+    if (requiresSqlReview(sql) && !await confirmModal({
+      title: 'ยืนยันการรัน SQL',
+      message: 'คำสั่งนี้อาจเปลี่ยนหรือลบข้อมูล หรือมีการเรียกฟังก์ชัน ตรวจคำสั่ง SQL ใน Editor แล้ว ยืนยันรันทันทีหรือไม่?',
+      confirmText: 'ยืนยันรัน SQL',
+      cancelText: 'กลับไปแก้ไข',
+      danger: true,
+    })) return
     return guard(async () => {
       setNotice('')
       setResult(null)
@@ -250,7 +267,12 @@ export default function Editor() {
     setNotice('คัดลอกลิงก์แชร์แล้ว')
   })
   const endSession = () => guard(async () => {
-    if (!window.confirm('ลบ Playground นี้และตารางส่วนตัวทั้งหมดของ Playground หรือไม่?')) return
+    if (!await confirmModal({
+      title: 'ลบ Playground',
+      message: 'ลบ Playground นี้และตารางส่วนตัวทั้งหมดทันทีหรือไม่? ข้อมูลทั้งหมดที่สร้างไว้จะถูกล้าง',
+      confirmText: 'ลบ Playground',
+      danger: true,
+    })) return
     epoch.current += 1
     const r = await api.deleteSession()
     const failed = (r.actions ?? []).filter((a) => /_err:/.test(a))
@@ -273,7 +295,7 @@ export default function Editor() {
     setNotice(`เลือกโจทย์ “${exercise.title}” แล้ว โจทย์อยู่เหนือ editor`)
     setReveal((count) => count + 1)
   }
-  const insertSample = (table) => {
+  const insertSample = async (table) => {
     const next = sampleSql(table)
     if (sql === next) {
       setNotice('เลือกตัวอย่างเดิม จึงไม่ได้แทน SQL ซ้ำ')
@@ -281,7 +303,12 @@ export default function Editor() {
       return
     }
     if (needsConfirm(sql, lastRunSql, DEFAULT_SQL, insertedRef.current)
-      && !window.confirm('แทนที่ SQL ใน editor ด้วยตัวอย่างตารางนี้หรือไม่? SQL ที่ยังไม่ได้รันสำเร็จจะถูกแทนที่')) return
+      && !await confirmModal({
+        title: 'แทนที่คำสั่ง SQL',
+        message: 'แทนที่ SQL ใน Editor ด้วยตัวอย่างตารางนี้หรือไม่? SQL ที่ยังไม่ได้รันสำเร็จจะถูกแทนที่',
+        confirmText: 'แทนที่คำสั่ง',
+      })) return
+    editorRef.current?.focus()
     // Separate the replacement from the last typing; the controlled editor closes its other undo boundary.
     editorRef.current?.pushUndoStop()
     insertedRef.current = next
@@ -297,9 +324,14 @@ export default function Editor() {
     setNotice('คืนร่างก่อนใช้ประวัติแล้ว ยังไม่รัน SQL กด Ctrl/⌘ + Z ใน editor เพื่อย้อนกลับ')
     setReveal((count) => count + 1)
   }
-  const insertSolution = (exercise) => {
+  const insertSolution = async (exercise) => {
     if (needsConfirm(sql, lastRunSql, DEFAULT_SQL, insertedRef.current)
-      && !window.confirm('แทนที่ SQL ใน editor ด้วยเฉลยข้อนี้หรือไม่? SQL ที่ยังไม่ได้รันสำเร็จจะถูกแทนที่')) return
+      && !await confirmModal({
+        title: 'แทนที่คำสั่ง SQL',
+        message: 'แทนที่ SQL ใน Editor ด้วยเฉลยข้อนี้หรือไม่? SQL ที่ยังไม่ได้รันสำเร็จจะถูกแทนที่',
+        confirmText: 'ใส่เฉลย',
+      })) return
+    editorRef.current?.focus()
     insertedRef.current = exercise.solution
     // Close the undo group of the last typing first: otherwise one Ctrl+Z undoes the replacement and the last typed word.
     editorRef.current?.pushUndoStop()
@@ -318,18 +350,47 @@ export default function Editor() {
       <aside id="playground-settings" className="sidebar">
         <h2>Playground</h2>
         {session ? <div className={`session-card ${warning ? 'idle-warning' : ''}`}>
-          <strong className="schema-name">{session.schema_name}</strong>
-          <div className="session-time"><span className="small muted">หมดอายุเมื่อไม่ใช้งาน</span>{showCountdown && <span className="countdown" role="timer" aria-live="off" aria-label="เวลาที่เหลือก่อน Playground หมดอายุ">{formatCountdown(left)}</span>}</div>
-          <button className="link small" aria-pressed={!showCountdown} onClick={() => setShowCountdown((shown) => !shown)}>{showCountdown ? 'ซ่อนเวลานับถอยหลัง' : 'แสดงเวลานับถอยหลัง'}</button>
-          {!showCountdown && <p className="small muted">ซ่อนตัวเลขแล้ว เวลา idle และคำเตือนยังทำงาน</p>}
-          {warning && <p role="status" className="small">{left === 0
-            ? 'ครบเวลา idle แล้ว กำลังรอระบบตรวจและลบ Playground'
-            : 'ใกล้หมดเวลา กดต่อเวลา Playground เพื่อเก็บตารางไว้ หรือ Export CSV เพื่อเก็บผลลัพธ์'}</p>}
-          {warning && left > 0 && <button onClick={extendSession} disabled={busy}>ต่อเวลา Playground</button>}
-          <button className="danger" onClick={endSession} disabled={busy}>ลบ Playground</button>
+          <div className="session-card-header">
+            <span className="schema-name" title={session.schema_name}>
+              <Icon name="database" size={13} />
+              <span>{session.schema_name}</span>
+            </span>
+            <span className="session-status-badge">● พร้อมใช้งาน</span>
+          </div>
+          <div className="session-timer-panel">
+            <div className="session-time">
+              <span className="small muted">หมดอายุเมื่อไม่ใช้งาน</span>
+              <span className="countdown" role="timer" aria-live="off" aria-label="เวลาที่เหลือก่อน Playground หมดอายุ">
+                {showCountdown ? formatCountdown(left) : '••:••'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="link small session-toggle-btn"
+              aria-pressed={!showCountdown}
+              onClick={() => setShowCountdown((shown) => !shown)}
+            >
+              <Icon name={showCountdown ? 'eyeOff' : 'eye'} size={13} />
+              <span>{showCountdown ? 'ซ่อนเวลานับถอยหลัง' : 'แสดงเวลานับถอยหลัง'}</span>
+            </button>
+            {!showCountdown && <p className="small muted" style={{ margin: 0, fontSize: '11px' }}>ซ่อนตัวเลขแล้ว ระบบยังนับเวลา idle ปกติ</p>}
+          </div>
+          {warning && <div className="session-warning-box">
+            <p role="status" className="small" style={{ margin: '0 0 8px' }}>{left === 0
+              ? 'ครบเวลา idle แล้ว กำลังรอระบบตรวจและลบ Playground'
+              : 'ใกล้หมดเวลา กดต่อเวลา Playground เพื่อเก็บตารางไว้ หรือ Export CSV เพื่อเก็บผลลัพธ์'}</p>
+            {left > 0 && <button style={{ width: '100%', justifyContent: 'center' }} onClick={extendSession} disabled={busy}>ต่อเวลา Playground</button>}
+          </div>}
+          <button className="danger" onClick={endSession} disabled={busy}>
+            <Icon name="logout" size={13} />
+            <span>ลบ Playground</span>
+          </button>
         </div> : <div className="session-card">
-          <p>ยังไม่มี Playground</p>
-          <button onClick={startSession} disabled={busy}>สร้าง Playground</button>
+          <p className="small muted" style={{ margin: 0 }}>ยังไม่มี Playground</p>
+          <button className="primary" onClick={startSession} disabled={busy} style={{ width: '100%', justifyContent: 'center' }}>
+            <Icon name="play" size={14} />
+            <span>สร้าง Playground</span>
+          </button>
         </div>}
         <h2>ชุดข้อมูลและตาราง</h2>
         <label className="small" htmlFor="dataset">เลือกชุดข้อมูล</label>
@@ -394,8 +455,10 @@ export default function Editor() {
           <button className="secondary" onClick={() => downloadCsv(result.columns, result.rows)} disabled={busy || !result?.columns?.length}>Export CSV</button>
           {busy && <span className="muted small" role="status">กำลังดำเนินการ…</span>}
         </div>
-        <p id="share-scope" className="editor-keyboard-help small muted">แชร์สำเนาข้อความ SQL และชื่อชุดที่เลือก ({datasetName(selectedDataset)}) ใครมีลิงก์อ่านได้โดยไม่ต้องเข้าสู่ระบบ ไม่รวมแถวผลลัพธ์ ตรวจข้อมูลส่วนตัวใน SQL ก่อนแชร์</p>
-        <p id="explain-help" className="editor-keyboard-help small muted">Explain แสดงแผนการประมวลผลของ PostgreSQL เมื่อกดรัน SQL</p>
+        <div className="query-panel-footer">
+          <p id="share-scope" className="editor-keyboard-help small muted">แชร์สำเนาข้อความ SQL และชื่อชุดที่เลือก ({datasetName(selectedDataset)}) ใครมีลิงก์อ่านได้โดยไม่ต้องเข้าสู่ระบบ ไม่รวมแถวผลลัพธ์ ตรวจข้อมูลส่วนตัวใน SQL ก่อนแชร์</p>
+          <p id="explain-help" className="editor-keyboard-help small muted">Explain แสดงแผนการประมวลผลของ PostgreSQL เมื่อกดรัน SQL</p>
+        </div>
         </div>
         {error && <div className="error message" role="alert">{error}</div>}
         <div className={notice ? 'ok message' : 'sr-only'} role="status" aria-live="polite" aria-atomic="true">{notice}</div>

@@ -124,11 +124,14 @@ async function sql(page, value, review = false) {
   await page.keyboard.press('ControlOrMeta+A')
   await page.keyboard.insertText(value)
   await expect.poll(() => page.evaluate(expected => sessionStorage.getItem('sqlpg_draft_' + sessionStorage.getItem('sqlpg_user_id')) === expected, value)).toBe(true)
-  if (review) page.once('dialog', async dialog => {
-    expect(dialog.message()).toContain('ตรวจ SQL')
-    await dialog.accept()
-  })
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
+  if (review) {
+    const modal = page.locator('.modal-card[role="dialog"]')
+    await expect(modal).toBeVisible()
+    expect(await modal.locator('#modal-desc').textContent()).toContain('ตรวจคำสั่ง SQL')
+    await modal.getByRole('button', { name: 'ยืนยันรัน SQL' }).click()
+    await expect(modal).toBeHidden()
+  }
 }
 
 test.afterEach(async ({ page, request }, info) => {

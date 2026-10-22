@@ -24,10 +24,15 @@ test('authentication warning supports ten explicit keyboard extensions without a
   await page.getByRole('link', { name: 'History', exact: true }).click()
   await expect(page).toHaveTitle('ประวัติ SQL | Cloud SQL Playground')
   let prompts = 0
-  page.on('dialog', async dialog => { expect(dialog.message()).toContain('การเข้าสู่ระบบ'); prompts++; await dialog.dismiss() })
+  const modal = page.locator('.modal-card[role="dialog"]')
   for (let i = 0; i < 10; i++) {
     const previous = await expiry(page)
     await page.clock.fastForward(115 * 60 * 1000 + 1000)
+    await expect(modal).toBeVisible()
+    expect(await modal.locator('#modal-desc').textContent()).toContain('การเข้าสู่ระบบ')
+    prompts++
+    await modal.getByRole('button', { name: 'ปิด' }).click()
+    await expect(modal).toBeHidden()
     const renew = page.getByRole('button', { name: 'ใช้งานต่อ', exact: true })
     await expect(renew).toBeVisible()
     expect(await expiry(page)).toBe(previous)
@@ -109,8 +114,13 @@ test('absolute24hour limit requests sign-in again instead of renewing forever', 
   await page.clock.install()
   await login(page)
   await page.getByRole('link', { name: 'History', exact: true }).click()
+  const modal = page.locator('.modal-card[role="dialog"]')
   for (let i = 0; i < 12; i++) {
     await page.clock.fastForward(115 * 60 * 1000 + 1000)
+    if (await modal.isVisible()) {
+      await modal.getByRole('button', { name: 'ปิด' }).click()
+      await expect(modal).toBeHidden()
+    }
     const renew = page.getByRole('button', { name: 'ใช้งานต่อ', exact: true })
     await expect(renew).toBeVisible()
     const previous = await expiry(page)
@@ -119,7 +129,7 @@ test('absolute24hour limit requests sign-in again instead of renewing forever', 
   }
   await page.clock.fastForward(56 * 60 * 1000)
   await expect(page.getByRole('button', { name: 'ใช้งานต่อ', exact: true })).toHaveCount(0)
-  const again = page.getByRole('button', { name: 'เข้าสู่ระบบใหม่', exact: true })
+  const again = modal.getByRole('button', { name: 'เข้าสู่ระบบใหม่', exact: true })
   await expect(again).toBeVisible()
   await again.press('Enter')
   await expect(page).toHaveURL(/\/login$/)
@@ -132,8 +142,13 @@ test('native auth warning extends only after explicit consent and does not lose 
   await expect(page.getByRole('heading', { name: 'ประวัติ Query' })).toBeVisible()
   const before = await expiry(page)
   let prompts = 0
-  page.once('dialog', async d => { expect(d.message()).toContain('5 นาที'); prompts++; await d.accept() })
+  const modal = page.locator('.modal-card[role="dialog"]')
   await page.clock.fastForward(115 * 60 * 1000 + 1000)
+  await expect(modal).toBeVisible()
+  expect(await modal.locator('#modal-desc').textContent()).toContain('5 นาที')
+  prompts++
+  await modal.getByRole('button', { name: 'ต่อเวลาการใช้งาน' }).click()
+  await expect(modal).toBeHidden()
   await expect.poll(() => expiry(page)).toBeGreaterThan(before)
   expect(prompts).toBe(1)
   await expect(page).toHaveURL(/\/history$/)
@@ -150,8 +165,12 @@ test('Playground warning is actionable even when expanded ER hides the sidebar',
   await page.getByRole('button', { name: 'ขยายพื้นที่ ER', exact: true }).click()
   await expect(page.locator('.sidebar')).toBeHidden()
   const before = await page.evaluate(() => JSON.parse(sessionStorage.getItem('sqlpg_mock_workspaces_v2'))['0123456789ab'].session.last_active_at)
-  page.once('dialog', async d => { expect(d.message()).toContain('Playground'); await d.accept() })
   await page.clock.fastForward(1501 * 1000)
+  const modal = page.locator('.modal-card[role="dialog"]')
+  await expect(modal).toBeVisible()
+  expect(await modal.locator('#modal-desc').textContent()).toContain('Playground')
+  await modal.getByRole('button', { name: 'ต่อเวลาการใช้งาน' }).click()
+  await expect(modal).toBeHidden()
   await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('sqlpg_mock_workspaces_v2'))['0123456789ab'].session.last_active_at)).toBeGreaterThan(before)
   await expect(page.getByRole('button', { name: 'ย่อพื้นที่ ER', exact: true })).toHaveAttribute('aria-expanded', 'true')
 })

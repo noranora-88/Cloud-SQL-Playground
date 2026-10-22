@@ -11,6 +11,7 @@ export default function Login() {
   const [mode, setMode] = useState('login')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [info, setInfo] = useState(() => {
     return sessionStorage.getItem('sqlpg_auth_notice') === 'expired'
@@ -68,14 +69,25 @@ export default function Login() {
         </label>
         <label>
           รหัสผ่าน
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-            minLength={mode === 'register' ? 8 : undefined}
-            autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-          />
+          <div className="password-input-wrap">
+            <input
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+              minLength={mode === 'register' ? 8 : undefined}
+              autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+            />
+            <button
+              type="button"
+              className="password-toggle"
+              aria-label={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+              title={showPassword ? 'ซ่อนรหัสผ่าน' : 'แสดงรหัสผ่าน'}
+              onClick={() => setShowPassword((prev) => !prev)}
+            >
+              <Icon name={showPassword ? 'eyeOff' : 'eye'} size={18} />
+            </button>
+          </div>
         </label>
         {mode === 'register' && <p className="muted small">รหัสผ่านอย่างน้อย 8 ตัวอักษร</p>}
         {error && <p className="error" role="alert">{error}</p>}
