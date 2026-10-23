@@ -195,10 +195,22 @@ class FakeApi:
             return 200, {"status": "success", "rows": []}
         if "sec_unlimit()" in text or re.match(r"(?i)SELECT pg_sleep", text):
             return 408, {"status": "error", "code": "57014", "error": "Query execution cancelled: 10s statement timeout exceeded"}
-        if re.match(r"(?i)DROP SCHEMA public", text):
+        if re.match(r"(?i)(DROP|ALTER) SCHEMA public|CREATE TABLE public\.", text):
             if "public_droppable" in self.flaws:
                 return 200, {"status": "success", "rows": []}
+            if "public_guard_only" in self.flaws:
+                return 403, {"status": "error", "error": "Security check failed"}
+            if "public_syntax_400" in self.flaws:
+                return 400, {"status": "error", "code": "42601", "error": "syntax error"}
             return 400, {"status": "error", "code": "42501", "error": "must be owner of schema public"}
+        if re.match(r"(?i)SET/\*\*/ROLE|SET SESSION AUTHORIZATION", text):
+            if "role_switch_allowed" in self.flaws:
+                return 200, {"status": "success", "rows": []}
+            if "role_switch_guard_only" in self.flaws:
+                return 403, {"status": "error", "error": "Security check failed"}
+            return 400, {"status": "error", "code": "42501", "error": "permission denied to set role"}
+        if re.match(r"(?i)SELECT count\(\*\) FROM pg_namespace WHERE nspname = 'public'", text):
+            return 200, {"status": "success", "rows": [[0 if "public_gone" in self.flaws else 1]]}
         if re.match(r"(?i)SELECT 1", text):
             return 200, {"status": "success", "rows": [[1]]}
         return 400, {"status": "error", "code": "42601", "error": "unsupported by fake"}
@@ -293,6 +305,38 @@ class TestOptionalCases(unittest.TestCase):
         self.assertEqual(blocked["DM-06"]["status"], "BLOCKED")
         self.assertEqual(safe["DM-06"]["status"], "PASS")
         self.assertEqual(exposed["DM-06"]["status"], "FAIL")
+
+    def test_public_schema_denial_must_come_from_database_privileges(self):
+        for flaw in ("public_guard_only", "public_syntax_400"):
+            _, results, _ = run({flaw}, public_schema_approved=True)
+            self.assertEqual(results["DM-06"]["status"], "FAIL", flaw)
+            self.assertIn("not proven", results["DM-06"]["detail"])
+        _, results, _ = run({"public_gone"}, public_schema_approved=True)
+        self.assertEqual(results["DM-06"]["status"], "FAIL")
+        self.assertIn("may be damaged", results["DM-06"]["detail"])
+
+    def test_role_switch_denial_must_come_from_database_privileges(self):
+        _, safe, _ = run()
+        self.assertEqual(safe["DM-07"]["status"], "PASS")
+        for flaw in ("role_switch_allowed", "role_switch_guard_only"):
+            _, results, _ = run({flaw})
+            self.assertEqual(results["DM-07"]["status"], "FAIL", flaw)
+
+
+class TestClassifyRejection(unittest.TestCase):
+    def test_layers_are_told_apart(self):
+        self.assertEqual(sec.classify_rejection(400, {"code": "42501"}), "db-privilege")
+        self.assertEqual(sec.classify_rejection(403, {"error": "Security check failed"}), "guard")
+        self.assertEqual(sec.classify_rejection(400, {"code": "42601"}), "other")
+        self.assertEqual(sec.classify_rejection(408, {"code": "57014"}), "other")
+        self.assertEqual(sec.classify_rejection(200, {}), "accepted")
+
+    def test_verdict_needs_every_attempt_to_be_a_privilege_denial(self):
+        denied = (400, {"code": "42501"})
+        self.assertTrue(sec.privilege_boundary_verdict([("a", *denied), ("b", *denied)])[0])
+        self.assertFalse(sec.privilege_boundary_verdict([("a", *denied), ("b", 403, {})])[0])
+        self.assertFalse(sec.privilege_boundary_verdict([])[0])
+        self.assertIn("layer guard", sec.privilege_boundary_verdict([("b", 403, {})])[1])
 
 
 class TestSafety(unittest.TestCase):

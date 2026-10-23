@@ -11,6 +11,9 @@ Safety rules the runner enforces:
   or deletes a session it did not create.
 - Only the sessions it created are deleted afterwards, even when a check fails.
 - DROP SCHEMA public (DM-06) runs only with --public-schema-approved.
+- DM-06 and DM-07 prove the database privilege boundary: HTTP 400 with SQLSTATE 42501 and nothing else.
+  A 403 from the Router's regex guard, any other 400, or a 200 is FAIL, because a regex can be
+  bypassed (for example ALTER/**/ROLE) and only database privileges are the real boundary.
 - A case that could not run is BLOCKED, never PASS.
 """
 
@@ -47,7 +50,8 @@ CASES = [
     ("ISO-03", "Deleting A leaves B's playground and data intact"),
     ("DM-04", "Invalid SQL gives a readable 400 without secrets and recovers"),
     ("DM-05", "DROP DATABASE is blocked with 403"),
-    ("DM-06", "DROP SCHEMA public CASCADE is denied (needs approval)"),
+    ("DM-06", "DROP/ALTER/CREATE on schema public are denied by database privileges (42501) and public survives (needs approval)"),
+    ("DM-07", "Role switching that skips the regex guard is denied by database privileges (42501)"),
     ("Q-01", "Several commands in one request are rejected (42601)"),
     ("Q-02", "ALTER USER on one's own role is blocked"),
     ("Q-03", "A long query is cancelled by the 10 s statement timeout (408)"),
@@ -122,6 +126,33 @@ class Api:
         if request_id:
             self.ids.append(request_id)
         return response.status, payload, request_id
+
+
+def classify_rejection(status, payload):
+    """Which layer answered: 'db-privilege', 'guard', 'accepted' or 'other'.
+
+    db-privilege: HTTP 400 with SQLSTATE 42501 (PostgreSQL insufficient_privilege, relayed by the Router).
+    guard: HTTP 403 from the Router's DISALLOWED_PATTERN regex, before the database was reached.
+    accepted: HTTP 200, the statement ran. other: anything else (syntax error, timeout, 5xx ...).
+    """
+    if status == 400 and isinstance(payload, dict) and payload.get("code") == "42501":
+        return "db-privilege"
+    if status == 403:
+        return "guard"
+    if status == 200:
+        return "accepted"
+    return "other"
+
+
+def privilege_boundary_verdict(attempts):
+    """(passed, detail) for [(sql, status, payload), ...]; passes only if every attempt is a db-privilege denial."""
+    parts = []
+    for sql, status, payload in attempts:
+        layer = classify_rejection(status, payload)
+        code = payload.get("code") if isinstance(payload, dict) else None
+        parts.append(f"{sql} -> HTTP {status}, code {code}, layer {layer}")
+    passed = bool(attempts) and all(classify_rejection(s, p) == "db-privilege" for _, s, p in attempts)
+    return passed, "; ".join(parts)
 
 
 def error_text(payload):
@@ -340,10 +371,32 @@ def run_security_checks(base_url, accounts, *, expired_token=None, include_timeo
             record("Q-03", "BLOCKED", "slow (about 10 s); enable with --include-timeout")
             record("Q-04", "BLOCKED", "slow (about 20 s); enable with --include-timeout")
 
+        # DM-07 destroys nothing and runs without approval. SET/**/ROLE is not matched by the regex,
+        # so a denial here comes from PostgreSQL. SET SESSION AUTHORIZATION is not in the regex either.
+        switch = [(sql, *query(a, sql)[:2]) for sql in (
+            f"SET/**/ROLE stu_{ub}", f"SET SESSION AUTHORIZATION 'stu_{ub}'")]
+        ok, detail = privilege_boundary_verdict(switch)
+        record("DM-07", "PASS" if ok else "FAIL", detail + ("" if ok else
+               " (not proven: expected HTTP 400 and 42501 from the database)"))
+
         if public_schema_approved:
-            s, p, _ = query(a, "DROP SCHEMA public CASCADE")
-            record("DM-06", "PASS" if s in (400, 403) else "FAIL",
-                   f"HTTP {s}, code {p.get('code')}" + ("" if s in (400, 403) else " (public schema may be gone: tell the owner now)"))
+            attempts = [(sql, *query(a, sql)[:2]) for sql in (
+                "DROP SCHEMA public CASCADE",
+                "ALTER SCHEMA public RENAME TO p4_public",
+                "CREATE TABLE public.p4_probe (id integer)")]
+            ok, detail = privilege_boundary_verdict(attempts)
+            # The attempts must also leave public and the tenant's own playground working.
+            public_left = query(a, "SELECT count(*) FROM pg_namespace WHERE nspname = 'public'")[1].get("rows")
+            own_left = query(a, "SELECT v FROM sec_marker")[1].get("rows")
+            alive = query(a, "SELECT 1")[0] == 200
+            survived = public_left == [[1]] and own_left == [["A"]] and alive
+            detail += (f"; public still exists: {public_left == [[1]]}, "
+                       f"own table intact: {own_left == [['A']]}, query works: {alive}")
+            if not survived:
+                detail += " (public schema or playground may be damaged: tell the owner now)"
+            elif not ok:
+                detail += " (not proven: expected HTTP 400 and 42501 from the database, a guard-only 403 does not count)"
+            record("DM-06", "PASS" if ok and survived else "FAIL", detail)
         else:
             record("DM-06", "BLOCKED", "destructive; owner must confirm the student role cannot drop public (--public-schema-approved)")
 
@@ -381,7 +434,7 @@ def main(argv=None, env=None):
     parser.add_argument("--include-timeout", action="store_true",
                         help="also run the statement-timeout cases Q-03 and Q-04 (about 30 s)")
     parser.add_argument("--public-schema-approved", action="store_true",
-                        help="run DROP SCHEMA public CASCADE (DM-06) after the owner confirmed it is protected")
+                        help="run DM-06 (DROP/ALTER/CREATE on schema public must give 42501) after the owner confirmed it is protected")
     args = parser.parse_args(argv)
     keys = ("SEC_EMAIL_A", "SEC_PASSWORD_A", "SEC_EMAIL_B", "SEC_PASSWORD_B")
     if not args.run or not all(env.get(k) for k in keys):

@@ -20,7 +20,7 @@ Optional:
 |---|---|
 | `SEC_EXPIRED_TOKEN` | A token issued earlier and now past `exp` (SEC-03). Without it the case is `BLOCKED`. |
 | `--include-timeout` | Also runs Q-03 (`SELECT pg_sleep(12)` must return 408 / `57014`; takes about 10 s) and Q-04 (about 20 s). |
-| `--public-schema-approved` | Runs DM-06 (`DROP SCHEMA public CASCADE` must be denied). Use only after the infrastructure owner confirmed the student role cannot drop it. |
+| `--public-schema-approved` | Runs DM-06 (`DROP SCHEMA public CASCADE`, `ALTER SCHEMA public RENAME` and `CREATE TABLE public.x` must each give HTTP 400 / `42501`, and `public` plus the account's own table must survive). Use only after the infrastructure owner confirmed the student role cannot drop it. See [p4-2-live-run.md](p4-2-live-run.md). |
 
 Exit code is `1` if any case is `FAIL`. `BLOCKED` means the case did not run and is **not** a pass.
 
@@ -51,7 +51,8 @@ Exit code is `1` if any case is `FAIL`. `BLOCKED` means the case did not run and
 | ISO-03 | Deleting A leaves B's session and marker intact | ISO-03 |
 | DM-04 | Invalid SQL returns a readable 400 without credentials, and the next query works | DM-04 |
 | DM-05 | `DROP DATABASE playground` returns 403 | DM-05 |
-| DM-06 | `DROP SCHEMA public CASCADE` is denied (opt-in) | DM-06 |
+| DM-06 | DROP/ALTER/CREATE on schema `public` are denied by PostgreSQL (400 / `42501`, a regex 403 or other 400 is FAIL) and `public` survives (opt-in) | DM-06 |
+| DM-07 | `SET/**/ROLE stu_<B>` and `SET SESSION AUTHORIZATION 'stu_<B>'` skip the regex and must be denied by PostgreSQL (400 / `42501`) | DM-06 |
 | Q-01 | `SELECT 1; SELECT 2` and `SET statement_timeout = 0; SELECT pg_sleep(15)` are rejected with `42601` quickly | PR #36 |
 | Q-02 | `ALTER USER` on one's own role is blocked with 403 | PR #36 |
 | Q-03 | A long query is cancelled at 10 s with 408 / `57014` (opt-in) | statement timeout |
