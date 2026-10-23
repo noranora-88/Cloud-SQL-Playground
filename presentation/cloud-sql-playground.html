@@ -310,8 +310,8 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
     <h1 class="reveal d2">Cloud <i>SQL</i><br>Playground</h1>
     <div class="query reveal d3"><span class="k">SELECT</span> * <span class="k">FROM</span> <span class="s">playground</span>;<span class="caret"></span></div>
     <p class="tagline reveal d4">ฝึกเขียนและรัน SQL บนเบราว์เซอร์ ไม่ต้องติดตั้งฐานข้อมูลในเครื่อง</p>
-    <div class="meta"><span>Serverless บน AWS · PostgreSQL 16</span><span>ทีม 6 คน</span></div>
-    <aside class="notes">เปิด: ชื่อโครงงาน ประโยคเดียวว่าคืออะไร · บอกว่าเป็น Serverless บน AWS ใช้ PostgreSQL 16 · ทีม 6 คน</aside>
+    <div class="meta"><span>API แบบ Serverless (Lambda) · RDS PostgreSQL 16</span><span>ทีม 6 คน</span></div>
+    <aside class="notes">เปิด: ชื่อโครงงาน ประโยคเดียวว่าคืออะไร · บอกว่า API เป็น serverless (Lambda) ส่วนฐานข้อมูลเป็น RDS PostgreSQL 16 แบบ provisioned (db.t3.micro) · ทีม 6 คน</aside>
 </section>
 
 <!-- ===== 02 PROBLEM ===== -->
@@ -347,13 +347,13 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
         <div class="step reveal d5"><div class="num">05</div><h3>ทบทวนผล</h3><p class="small">ประวัติ query และลิงก์แชร์</p></div>
         <div class="step reveal d6"><div class="num">06</div><h3>เลิกใช้แล้วลบเอง</h3><p class="small">ออกแบบให้เก็บกวาดทุก 5 นาที</p></div>
     </div>
-    <aside class="notes">เล่า 6 ขั้นตามลำดับ · ย้ำ: ได้ฐานข้อมูลส่วนตัว และระบบลบเองเมื่อเลิกใช้ · ตัวเลข: ตัดที่ 10 วินาที เก็บกวาดทุก 5 นาทีตามแบบ (บน AWS 607space รายงานว่า schedule ENABLED, DRY_RUN=false, IDLE_MINUTES=30) · dataset มีสามชุด โจทย์ฝึก 30 ข้อ ระบบไม่ตรวจคำตอบ (บน AWS 607space รายงานว่าเห็นสามชุด school, shop, company) ยังอัปโหลด CSV เองไม่ได้</aside>
+    <aside class="notes">เล่า 6 ขั้นตามลำดับ · ย้ำ: ได้ฐานข้อมูลส่วนตัว และระบบลบเองเมื่อเลิกใช้ · ตัวเลข: ตัดที่ 10 วินาที เก็บกวาดทุก 5 นาทีตามแบบ (บน AWS 607space รายงานว่า schedule ENABLED, DRY_RUN=false, IDLE_MINUTES=30) · dataset มีสามชุด โจทย์ฝึก 30 ข้อ โหมด API จริงไม่มีตรวจคำตอบอัตโนมัติ โหมด mock ตรวจได้ 5 โจทย์ (บน AWS 607space รายงานว่าเห็นสามชุด school, shop, company) ยังอัปโหลด CSV เองไม่ได้</aside>
 </section>
 
 <!-- ===== 04 ARCHITECTURE ===== -->
 <section class="slide light" aria-label="สถาปัตยกรรม">
-    <div class="chrome"><span>03 · ระบบจริงบน AWS</span><span>04 / 14</span></div><div class="chrome-rule"></div>
-    <h2 class="reveal d1" style="font-size:72px">สถาปัตยกรรม <i>Serverless</i> ใน VPC</h2>
+    <div class="chrome"><span>03 · ระบบที่ทำไว้บน AWS</span><span>04 / 14</span></div><div class="chrome-rule"></div>
+    <h2 class="reveal d1" style="font-size:72px">สถาปัตยกรรมใน VPC: API <i>Serverless</i> กับ RDS</h2>
     <p class="sub reveal d1" style="top:290px;font-size:30px">Router Lambda ตัวเดียวรับทุก route · POST /auth/login ออก JWT · route ที่ใช้ playground ต้องผ่าน authorizer</p>
     <div class="arch">
         <div class="band reveal d2">
@@ -378,7 +378,7 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
             <div class="node"><b>Cleanup Lambda</b><span>ลบ playground ที่หมดเวลา</span></div>
         </div>
     </div>
-    <aside class="notes">ไล่ 3 แถว: เข้า / ทำงาน / เบื้องหลัง · login, health และการอ่านลิงก์แชร์ไม่ต้องใช้ JWT · Router อยู่ใน VPC เพื่อคุยกับ RDS</aside>
+    <aside class="notes">ไล่ 3 แถว: เข้า / ทำงาน / เบื้องหลัง · หน้านี้คือสถาปัตยกรรมที่ทำไว้ 607space รายงานว่า deploy บน AWS แล้ว (23 ต.ค.) รวมหน้าเว็บบน S3 (sqlpg-web-2026) ที่ตั้งให้ชี้ API จริง และทดสอบ API โดยตรงผ่าน ทีมยังไม่ได้ตรวจเอง และยังไม่ได้ทดสอบ flow ในเบราว์เซอร์จริงกับ API จริง ตอนนี้ RDS ถูก stop ไว้ ต้องเปิดก่อนนำเสนอ · login, health และการอ่านลิงก์แชร์ไม่ต้องใช้ JWT · Router อยู่ใน VPC เพื่อคุยกับ RDS</aside>
 </section>
 
 <!-- ===== 05 CONCEPTS ===== -->
@@ -496,9 +496,9 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
     <h2 class="reveal d1">กันสามชั้น ก่อนถึง<i>ข้อมูล</i></h2>
     <div class="layers">
         <div class="layer reveal d2"><div class="num">ชั้น 1</div><h3>Authorizer</h3>
-            <p class="body">ตรวจ JWT ทุก request และไม่เชื่อ header X-User-Id</p><span class="mono chip">alg=none → ปฏิเสธ</span></div>
+            <p class="body">ตรวจ JWT ที่ route แบบ protected และไม่เชื่อ header X-User-Id</p><span class="mono chip">alg=none → ปฏิเสธ</span></div>
         <div class="layer reveal d3"><div class="num">ชั้น 2</div><h3>SQL guard</h3>
-            <p class="body">บล็อกคำสั่งอันตราย เช่น DROP DATABASE, GRANT, ALTER USER และรับครั้งละหนึ่งคำสั่ง</p><span class="mono chip">blocked → 403</span></div>
+            <p class="body">บล็อกคำสั่งอันตราย เช่น DROP DATABASE, GRANT, ALTER USER และรับครั้งละหนึ่งคำสั่ง</p><span class="mono chip">blocked 403 · multi 400</span></div>
         <div class="layer reveal d4"><div class="num">ชั้น 3</div><h3>ฐานข้อมูล</h3>
             <p class="body">role แยกต่อผู้ใช้ จำกัด 3 การเชื่อมต่อ และตัดคำสั่งที่เกิน 10 วินาที</p><span class="mono chip">statement_timeout 10s</span></div>
     </div>
@@ -538,11 +538,11 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
     <h2 class="reveal d1">บอกชัดว่า<i>ทดสอบอะไร</i>ที่ไหนแล้ว</h2>
     <div class="ev">
         <div class="ev-row reveal d2"><div class="lv ok">รันในเครื่อง</div>
-            <div><p class="body">isolation probe 21 รายการบน PostgreSQL 16: 19 ผ่าน 2 เป็นข้อมูล</p><p class="small">backend unit tests 238 ข้อผ่าน</p></div></div>
+            <div><p class="body">isolation probe 21 รายการบน PostgreSQL 16: 19 ผ่าน 2 เป็นข้อมูล</p><p class="small">backend unit tests 238 ข้อผ่าน (รัน 14 ต.ค. ยังไม่ได้รันซ้ำกับโค้ดปัจจุบัน)</p></div></div>
         <div class="ev-row reveal d3"><div class="lv rep">AWS · มีผู้รายงาน</div>
-            <div><p class="body">probe บน RDS 21 รายการ: 19 ผ่าน 2 เป็นข้อมูล · E2E 22 ขั้น · live security 15 ข้อ</p><p class="small">probe: 607space รายงาน 23 ต.ค. · E2E และ security: 607space (Person 1) รายงาน 13 ต.ค. ก่อนเปลี่ยนโครง ยังไม่ได้รันซ้ำ · ทีมยังไม่ได้ตรวจกับ AWS เอง</p></div></div>
+            <div><p class="body">probe บน RDS 21 รายการ: 19 ผ่าน 2 เป็นข้อมูล · E2E 22 ขั้น · live security 15 ข้อ</p><p class="small">probe: 607space รายงาน 23 ต.ค. · E2E และ security: 607space (Person 1) รายงาน 13 ต.ค. ก่อนเปลี่ยนโครง ยังไม่ได้รันซ้ำ · ทีมยังไม่ได้ตรวจกับ AWS เอง</p><p class="small">607space รายงานเรียก API บน AWS โดยตรงผ่าน: login, query, EXPLAIN, error, timeout, History, Share, admin และ 403 ของ student · หน้าเว็บบน S3 ชี้ API จริง</p></div></div>
         <div class="ev-row reveal d4"><div class="lv no">ยังไม่ได้รัน</div>
-            <div><p class="body">หน้าเว็บกับ API จริง · E2E บน Router รุ่นล่าสุด · ผลลบ playground ที่ idle จริง</p><p class="small">Cleanup ตั้งไว้แล้ว: rule เปิด ทุก 5 นาที DRY_RUN=false idle 30 นาที (607space รายงาน)</p></div></div>
+            <div><p class="body">flow ในเบราว์เซอร์กับ API จริง · E2E บน Router ล่าสุด · ผลลบ idle จริง</p><p class="small">Cleanup ตั้งไว้แล้ว: rule เปิด ทุก 5 นาที DRY_RUN=false idle 30 นาที (607space รายงาน)</p></div></div>
     </div>
     <aside class="notes">แยก 3 ระดับให้ชัด: รันในเครื่อง / มีผู้รายงานบน AWS / ยังไม่ได้รัน · อย่าพูดเกินหลักฐาน</aside>
 </section>
@@ -556,8 +556,8 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
         <div class="reveal d3"><div class="num">รวมส่วนที่ตกหล่น</div><div class="big">$31.96<small> / $32.89</small></div><p class="small">เพิ่ม DynamoDB, Secrets Manager API, CloudWatch และ VPC endpoint</p></div>
         <div class="reveal d4"><div class="num">ถ้า poll ทุก 15 วินาที</div><div class="big">+$1.20<small> / +$2.40</small></div><p class="small">ส่วนใหญ่คือค่าเขียน lease ใน DynamoDB</p></div>
     </div>
-    <p class="cost-note reveal d5">VPC endpoint ของ Secrets Manager คิด 2 AZ ตามแบบ = $14.60 ตอนนี้บัญชีจริงลดเหลือ 1 AZ ชั่วคราว (Person 1 แจ้ง) รวมจะเป็นราว $24.66 / $25.59 ทั้งหมดเป็นประมาณการ ไม่ใช่ใบแจ้งหนี้ · งบ Learner Lab $50 เป็นงบต่อเทอมรวม ประมาณการของทีมราว $47–$51 จึงใกล้เส้นงบ</p>
-    <aside class="notes">สามตัวเลข: แกนหลัก, รวมที่ตกหล่น, ผลของ polling · endpoint 2 AZ ตามแบบ ของจริงตอนนี้ 1 AZ · เป็นประมาณการ</aside>
+    <p class="cost-note reveal d5">VPC endpoint ของ Secrets Manager คิด 2 AZ ตามแบบ = $14.60 · 607space (Person 1) รายงานเมื่อ 12 ต.ค. ว่าบัญชีจริงลดเหลือ 1 AZ ชั่วคราว ยังไม่ได้ตรวจการตั้งค่าปัจจุบัน รวมจะเป็นราว $24.66 / $25.59 ทั้งหมดเป็นประมาณการ ไม่ใช่ใบแจ้งหนี้ · งบ Learner Lab $50 เป็นงบต่อเทอมรวม ประมาณการของทีมราว $47–$51 จึงใกล้เส้นงบ</p>
+    <aside class="notes">สามตัวเลข: แกนหลัก, รวมที่ตกหล่น, ผลของ polling · endpoint 2 AZ ตามแบบ 607space (Person 1) รายงาน 12 ต.ค. ว่าเป็น 1 AZ ยังไม่ได้ตรวจการตั้งค่าปัจจุบัน · เป็นประมาณการ</aside>
 </section>
 
 <!-- ===== 13 LIMITS / NEXT ===== -->
@@ -569,12 +569,12 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
             <div class="num">ตัดออก / ยังไม่ทำ</div>
             <div class="li" style="margin-top:20px">AI Assistant: Bedrock ถูกบล็อกใน Learner Lab</div>
             <div class="li">สมัครสมาชิกเอง: ใช้บัญชีทดลองที่สร้างไว้</div>
-            <div class="li">Multi-AZ ของ RDS: โค้ดสร้างแบบ Single-AZ</div>
+            <div class="li">Multi-AZ ของ RDS: deploy ยังเป็น Single-AZ · ทดสอบเปิดแล้ว failover 24.6 วินาที ไม่ต้องแก้โค้ด (607space รายงาน)</div>
             <div class="li">อัปโหลด CSV ของผู้ใช้: มีแค่ presigned URL</div>
         </div>
         <div class="reveal d3">
             <div class="num">ต่อไป</div>
-            <div class="li" style="margin-top:20px">Deploy หน้าเว็บ และรันชุดทดสอบ live ซ้ำบน Router รุ่นล่าสุด</div>
+            <div class="li" style="margin-top:20px">ซ้อม flow ในเบราว์เซอร์จริงกับ API จริง และรันชุดทดสอบ live ซ้ำบน Router รุ่นล่าสุด</div>
             <div class="li">วัดขนาด item และปริมาณคำขอจริงใน DynamoDB</div>
             <div class="li">เก็บหลักฐาน VPC endpoint และ RDS จริงเพื่อสรุปต้นทุน</div>
         </div>
