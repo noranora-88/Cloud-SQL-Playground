@@ -34,7 +34,7 @@ Activity คือคำขอ POST ที่ใช้ playground รวม quer
 
 ## ผลด้านต้นทุนที่อ้างได้
 
-- ลบ schema ช่วยคืนพื้นที่ใช้งานภายในฐานข้อมูลและลดข้อมูลค้าง แต่ **ไม่ลดค่ารายชั่วโมง RDS และไม่ลด allocated storage ที่คิดเงินโดยอัตโนมัติ**
+- ลบ database `stu_<uid>` และ role ชื่อเดียวกันของผู้ใช้ (โครงตั้งแต่ PR #15) ช่วยคืนพื้นที่ใช้งานภายใน RDS และลดข้อมูลค้าง แต่ **ไม่ลดค่ารายชั่วโมง RDS และไม่ลด allocated storage ที่คิดเงินโดยอัตโนมัติ**
 - การลบ user secrets ที่ไม่ได้ใช้งานอาจลดค่าจัดเก็บ secret ตามอายุจริง แต่ต้องวัดจำนวนและระยะเวลาคงอยู่ก่อนสรุปยอดประหยัด
 - ใช้ Lambda แทน application server ที่เปิดตลอด ทำให้ค่า compute ฝั่งแอปสัมพันธ์กับจำนวนคำขอและเวลารันจริง
 - Log retention 7 วันจำกัดปริมาณเก็บย้อนหลัง ไม่ได้ลดค่า ingestion ของ log ที่ส่งเข้ามาแล้ว
@@ -85,6 +85,12 @@ Activity คือคำขอ POST ที่ใช้ playground รวม quer
 
 **ราคาที่ใช้เพิ่ม ตรวจเมื่อ 11 ต.ค. 2026 จากหน้า AWS:** interface endpoint $0.01/AZ-ชม. และข้อมูล $0.01/GB; DynamoDB on-demand เขียน $0.625/ล้าน WRU, อ่าน $0.125/ล้าน RCU, เก็บ $0.25/GB-เดือน (25 GB แรกฟรี); Secrets Manager $0.05/10,000 API calls; CloudWatch alarm $0.10 และ log ingestion $0.50/GB ค่าเหล่านี้อ่านจากตัวอย่างการคิดเงินในหน้า pricing (ตารางราคาหลักแสดงไม่ครบตอนดึง) จึงควรเทียบกับ AWS Pricing Calculator อีกครั้งก่อนส่ง ส่วน EventBridge scheduled rule ยืนยันไม่ได้จากหน้า pricing ว่าคิดเงินหรือไม่ ถ้าคิดเป็น custom event ที่ $1/ล้าน จะเป็น 8,760 ครั้ง ≈ $0.009/เดือน จึงไม่ใส่ในตาราง
 
+### เทียบกับงบ Learner Lab (ปรับปรุง 23 ต.ค. 2026)
+
+- RDS เป็น **Single-AZ** ทั้งในเอกสารและงานจริง ตามที่ทีมตัดสินใน Issue #14 ตารางนี้ใช้ Single-AZ อยู่แล้วจึงไม่ต้องเปลี่ยนตัวเลข
+- งบ Learner Lab **$50 เป็นงบต่อเทอมรวมทั้งหมด** ไม่ใช่ต่อเดือน (คำตอบใน #14) ประมาณการต้นทุนของทีมอยู่ราว **$47 ถึง $51 จึงใกล้เส้นงบ** (สรุปใน #18) ไม่สรุปว่าเกินหรือไม่เกินแน่นอน
+- ตารางข้างบนเป็นค่า **ต่อเดือน** ที่เปิดทรัพยากรครบ 730 ชั่วโมง ใช้ดูสัดส่วนว่าก้อนไหนใหญ่ (RDS และ VPC endpoint) ไม่ใช่ยอดที่จะหักจากงบเทอม เพราะ Lab ไม่ได้เปิดตลอดเดือน ยอดจริงขึ้นกับจำนวนชั่วโมงที่ RDS และ endpoint เปิดอยู่
+
 **ยังไม่รวม:** S3 (ไฟล์ CSV ขนาด KB), data transfer, backup เกินสิทธิ์, CPU credits, ภาษี และค่า storage ของ CloudWatch Logs ที่ retention 7 วัน (เล็กมาก) ตัวเลขทั้งหมดเป็นประมาณการจากสมมติฐาน ไม่ใช่ใบแจ้งหนี้
 
 ข้อควรระวังเรื่อง DynamoDB: query_history เก็บเป็น list ใน session item ทำให้ค่า read/write โตตามขนาด item อย่าคิดว่าทุกคำขอใช้เพียงหนึ่ง WCU โดยไม่วัด item size
@@ -125,7 +131,8 @@ Dashboard ใน `infra/person5-ops.yaml` แสดง Router/Cleanup invocation
 
 - [ ] ตรวจบัญชี/Region/RDS class/storage/TTL/permission จริง
 - [x] ถาม Person 1: VPC มี Secrets Manager interface endpoint หรือไม่ (กี่ AZ) ⟨ตอบแล้ว 12 ต.ค.: มี, แบบ 2 AZ, ตอนนี้ 1 AZ ชั่วคราว⟩
-- [ ] ขอหลักฐานจาก Person 1 ตอน Lab เปิด: ผล `describe-vpc-endpoints` และ `MultiAZ`, `AllocatedStorage`, `StorageType` จริงของ `sqlpg-postgres` (โค้ดบน `main` ตั้ง 20 GB gp2 Single-AZ แต่ยังไม่ได้เทียบกับ instance จริง) ⟨รอคำตอบ⟩
+- [x] ตัดสินว่า RDS เป็น Single-AZ ⟨ตัดสินใน Issue #14: Single-AZ ทั้งเอกสารและงานจริง โค้ดบน `main` ตั้ง 20 GB gp2 Single-AZ ตรงกันแล้ว⟩
+- [ ] ขอหลักฐานจาก Person 1 หลัง redeploy: ผล `describe-vpc-endpoints` และ `MultiAZ: false`, `AllocatedStorage`, `StorageType` ของ `sqlpg-postgres` เพื่อยืนยันว่า instance จริงตรงกับโค้ด ⟨รอ redeploy ใน #14⟩
 - [ ] วัดขนาด item ใน `sqlpg-playgrounds` และปริมาณคำขอจริงจาก CloudWatch เพื่อแทนสมมติฐานของแถว DynamoDB/polling ⟨รอวัดตอน Lab เปิด⟩
 - [ ] Deploy Router และ Cleanup รุ่นเดียวกัน แล้วทดสอบ scheduled deletion กับผู้ใช้ทดสอบ
 - [ ] ยืนยัน active session ไม่ถูกลบและสร้างใหม่หลัง cleanup ได้
