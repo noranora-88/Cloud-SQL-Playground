@@ -49,6 +49,10 @@
 
 ### 4. การตรวจสอบและการกำหนดมาตรฐาน Schema ใน RDS (`user_<user_id>`)
 
+> หมายเหตุ 2026-10-22: ผลในหัวข้อนี้และหัวข้อ 6 เป็นของโครงเดิม (schema `user_<user_id>` และ role `r_<user_id>` ใน database เดียวกัน)
+> โครงปัจจุบันให้ผู้ใช้แต่ละคนมี database `stu_<user_id>` และ role ชื่อเดียวกัน ทำงานใน schema `workspace`
+> ยังไม่ได้ทดสอบโครงใหม่บน RDS ขั้นตอน deploy และตรวจอยู่ใน `database/README.md` หัวข้อ "ย้ายจากโครงเดิมบน RDS"
+
 * **ผลการตรวจจาก RDS PostgreSQL จริง**:
   * ยืนยันว่าตาราง `students` และ `enrollments` ของผู้ใช้ถูกจัดเก็บไว้ภายใต้ Schema **`user_<user_id>`** (เช่น `user_3aa19eab05d4`)
   * **ไม่มีตารางใดค้างอยู่ในชื่อ `u_<user_id>` อีกต่อไป**

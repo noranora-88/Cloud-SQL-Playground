@@ -81,7 +81,7 @@ def lambda_handler(event, context):
             "body": json.dumps({"error": str(e)}),
         }
 
-    schema_name = f"user_{user_id}"
+    schema_name = db.WORKSPACE_SCHEMA
 
     # ดึงข้อมูล Metadata จาก PostgreSQL
     conn = None
