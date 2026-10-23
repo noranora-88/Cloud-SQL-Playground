@@ -13,7 +13,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     plugins: [react()],
     // Reduce the shipped editor payload without removing editor features.
-    build: { minify: 'terser' },
+    build: { minify: 'terser', terserOptions: { compress: { passes: 2 } } },
     test: { include: ['src/**/*.test.js'] },
   }
 })
