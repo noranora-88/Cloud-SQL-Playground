@@ -1,9 +1,12 @@
+import logging
 import secrets
 import os
 import time
 import boto3
 
 from lambdas.shared import db
+
+logger = logging.getLogger(__name__)
 
 
 def provision_aws_database(user_id):
@@ -19,15 +22,17 @@ def provision_aws_database(user_id):
     password = secrets.token_urlsafe(24)
 
     secret_arn = db.create_user_secret(user_id, password)
-    database_created = False
 
     try:
         playground = db.create_playground(user_id, password=password)
-        database_created = True
         return save_playground_record(user_id, playground)
     except Exception:
-        if database_created:
+        # A failed create can leave part of the tenant; drop_playground removes any part. A failed
+        # drop is logged, and the secret is still deleted and the original error still raised.
+        try:
             db.drop_playground(user_id)
+        except Exception:
+            logger.exception("could not roll back the partly created playground of %s", user_id)
         db.delete_user_secret(secret_arn)
         raise
 
@@ -38,6 +43,7 @@ def save_playground_record(user_id, playground):
 
     item = {
         "user_id": user_id,
+        "database_name": playground["database_name"],
         "schema_name": playground["schema_name"],
         "db_role": playground["db_role"],
         "secret_name": f"sqlpg/pg/{user_id}",

@@ -90,110 +90,78 @@ class TestDbSecrets(unittest.TestCase):
         )
 
 
-class TestDbCreatePlayground(unittest.TestCase):
-    @patch("lambdas.shared.db.master")
-    def test_create_playground_new_role(self, mock_master):
-        mock_conn = MagicMock()
-        mock_conn.run.side_effect = lambda sql: [] if "SELECT 1 FROM pg_roles" in sql else None
-        mock_master.return_value = mock_conn
-
-        res = db.create_playground("3aa19eab05d4", "test_pass")
-        self.assertEqual(res["schema_name"], "user_3aa19eab05d4")
-        self.assertEqual(res["db_role"], "r_3aa19eab05d4")
-
-        calls = [c[0][0] for c in mock_conn.run.call_args_list]
-        self.assertTrue(any("CREATE ROLE r_3aa19eab05d4" in c for c in calls))
-        self.assertTrue(any("CREATE SCHEMA IF NOT EXISTS user_3aa19eab05d4" in c for c in calls))
-        self.assertTrue(any("COMMIT" in c for c in calls))
-
-    REVOKE = "REVOKE CREATE ON SCHEMA public FROM PUBLIC"
-
-    def create_with_public_create(self, mock_master, answers):
-        """Run create_playground; ``answers`` are the successive results of the check on schema public."""
-        mock_conn = MagicMock()
-        open_to_public = iter(answers)
-
-        def run(sql):
-            if sql == db.PUBLIC_CAN_CREATE_SQL:
-                return [[next(open_to_public)]]
-            return [] if "SELECT 1 FROM pg_roles" in sql else None
-
-        mock_conn.run.side_effect = run
-        mock_master.return_value = mock_conn
-        db.create_playground("3aa19eab05d4", "test_pass")
-        return [c[0][0] for c in mock_conn.run.call_args_list]
-
-    @patch("lambdas.shared.db.master")
-    def test_create_playground_takes_create_on_schema_public_away_from_everyone(self, mock_master):
-        calls = self.create_with_public_create(mock_master, [True, True])
-
-        # From PUBLIC, not from the tenant role: the privilege reaches a role through PUBLIC, and
-        # revoking it from the role alone changes nothing (checked on PostgreSQL 16).
-        revoke = calls.index(self.REVOKE)
-        self.assertLess(calls.index("BEGIN"), revoke)
-        self.assertLess(revoke, calls.index("COMMIT"))
-        self.assertFalse([sql for sql in calls if "ON SCHEMA public FROM r_" in sql])
-        # Two transactions that change one ACL at the same moment fail with "tuple concurrently
-        # updated", so the change waits for a lock and the state is read again behind it.
-        lock = next(i for i, sql in enumerate(calls) if "pg_advisory_xact_lock" in sql)
-        checks = [i for i, sql in enumerate(calls) if sql == db.PUBLIC_CAN_CREATE_SQL]
-        self.assertEqual(len(checks), 2)
-        self.assertTrue(checks[0] < lock < checks[1] < revoke, calls)
-
-    @patch("lambdas.shared.db.master")
-    def test_create_playground_leaves_schema_public_alone_when_it_is_already_closed(self, mock_master):
-        # The normal case. Touching the ACL here made half of eight simultaneous creations fail.
-        calls = self.create_with_public_create(mock_master, [False])
-
-        self.assertNotIn(self.REVOKE, calls)
-        self.assertFalse([sql for sql in calls if "pg_advisory_xact_lock" in sql])
-
-    @patch("lambdas.shared.db.master")
-    def test_create_playground_does_not_revoke_again_after_another_request_did(self, mock_master):
-        calls = self.create_with_public_create(mock_master, [True, False])  # closed while waiting for the lock
-
-        self.assertNotIn(self.REVOKE, calls)
-        self.assertEqual(calls[-1], "COMMIT")
-
-    @patch("lambdas.shared.db.master")
-    def test_create_playground_existing_role_upsert(self, mock_master):
-        mock_conn = MagicMock()
-        mock_conn.run.side_effect = lambda sql: [[1]] if "SELECT 1 FROM pg_roles" in sql else None
-        mock_master.return_value = mock_conn
-
-        res = db.create_playground("3aa19eab05d4", "test_pass")
-        self.assertEqual(res["schema_name"], "user_3aa19eab05d4")
-        self.assertEqual(res["db_role"], "r_3aa19eab05d4")
-
-        calls = [c[0][0] for c in mock_conn.run.call_args_list]
-        self.assertTrue(any("ALTER ROLE r_3aa19eab05d4 WITH PASSWORD" in c for c in calls))
-        self.assertFalse(any("CREATE ROLE r_3aa19eab05d4" in c for c in calls))
-        self.assertTrue(any("COMMIT" in c for c in calls))
+UID = "3aa19eab05d4"
+TENANT = "stu_3aa19eab05d4"
 
 
-def fake_master_conn(role_exists=True, other_owners=(), regrants=()):
-    """Master connection whose catalog lookups answer as a database in the given state would.
+class TestTenantName(unittest.TestCase):
+    def test_role_and_database_share_one_name_with_the_kind_as_prefix(self):
+        self.assertEqual(db.tenant_name(UID), TENANT)
+        self.assertEqual(db.tenant_name(UID, "instructor"), "ins_3aa19eab05d4")  # reserved, not used yet
+        self.assertRegex(db.tenant_name(UID), db.TENANT_NAME_RE)
 
-    other_owners: roles owning objects on which the dropped role holds privileges.
-    regrants: (large object oid, grantor) pairs where the grantor is not the object's owner.
+    def test_a_bad_id_never_becomes_a_name(self):
+        for bad_id in ("", "3AA19EAB05D4", "x; DROP DATABASE postgres", None):
+            with self.subTest(bad_id=bad_id):
+                with self.assertRaises(ValueError):
+                    db.tenant_name(bad_id)
+
+    def test_an_unknown_kind_is_refused(self):
+        with self.assertRaises(KeyError):
+            db.tenant_name(UID, "admin")
+
+
+class FakeCluster:
+    """Master connections that answer catalog look-ups like a cluster in the given state.
+
+    Each connection records its statements together with the database it was opened to
+    (None = the master's own database).
     """
-    conn = MagicMock()
 
-    def run(sql, **params):
-        if "FROM pg_roles" in sql:
-            return [[1]] if role_exists else []
-        if "FROM pg_shdepend" in sql:
-            return [[owner] for owner in other_owners]
-        if "aclexplode" in sql:
-            return [list(pair) for pair in regrants]
-        return []
+    def __init__(self, roles=(), databases=(), role_databases=(), owners=None, regrants=None,
+                 public_create=None, fail=None):
+        self.roles, self.databases = set(roles), set(databases)
+        self.role_databases = list(role_databases)
+        self.owners = owners or {}        # database -> owners of objects the role holds privileges on
+        self.regrants = regrants or {}    # database -> [(large object oid, grantor)]
+        self.public_create = iter(public_create or [])
+        self.fail = fail or {}            # statement prefix -> exception
+        self.log = []                     # (database, sql)
+        self.connections = []
 
-    conn.run.side_effect = run
-    return conn
+    def master(self, database=None):
+        conn = MagicMock()
 
+        def run(sql, **params):
+            self.log.append((database, sql))
+            for prefix, exc in self.fail.items():
+                if sql.startswith(prefix):
+                    raise exc
+            if sql == db.ROLE_EXISTS_SQL:
+                return [[1]] if params["role"] in self.roles else []
+            if sql == db.DATABASE_EXISTS_SQL:
+                return [[1]] if params["name"] in self.databases else []
+            if sql == db.PUBLIC_CAN_CREATE_SQL:
+                return [[next(self.public_create, False)]]
+            if sql == "SELECT current_database()":
+                return [["playground"]]
+            if sql == db.ROLE_DATABASES_SQL:
+                return [[name] for name in self.role_databases]
+            if sql == db.PRIVILEGE_OWNERS_SQL:
+                return [[owner] for owner in self.owners.get(database, ())]
+            if sql == db.LARGE_OBJECT_REGRANTS_SQL:
+                return [list(pair) for pair in self.regrants.get(database, ())]
+            return []
 
-def statements(conn):
-    return [c[0][0] for c in conn.run.call_args_list]
+        conn.run.side_effect = run
+        self.connections.append((database, conn))
+        return conn
+
+    def statements(self, database="any"):
+        return [sql for where, sql in self.log if database == "any" or where == database]
+
+    def all_closed(self):
+        return all(conn.close.call_count == 1 for _, conn in self.connections)
 
 
 def position(calls, prefix):
@@ -203,259 +171,302 @@ def position(calls, prefix):
     return hits[0]
 
 
-class TestDbDropPlayground(unittest.TestCase):
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_removes_everything_the_role_owns_before_dropping_it(self, mock_master):
-        mock_conn = fake_master_conn()
-        mock_master.return_value = mock_conn
+def in_order(test, calls, prefixes):
+    order = [position(calls, prefix) for prefix in prefixes]
+    test.assertEqual(order, sorted(order), calls)
 
-        db.drop_playground("3aa19eab05d4")
 
-        calls = statements(mock_conn)
-        self.assertEqual(calls[0], "BEGIN")
-        self.assertEqual(calls[-1], "COMMIT")
-        order = [position(calls, prefix) for prefix in (
-            "GRANT r_3aa19eab05d4 TO CURRENT_USER",
-            "DROP SCHEMA IF EXISTS user_3aa19eab05d4 CASCADE",
-            "DROP OWNED BY r_3aa19eab05d4",
-            "DROP ROLE r_3aa19eab05d4",
-        )]
-        self.assertEqual(order, sorted(order))
-        mock_conn.close.assert_called_once()
+class TestDbCreatePlayground(unittest.TestCase):
+    def create(self, cluster, password="test_pass"):
+        with patch("lambdas.shared.db.master", side_effect=cluster.master):
+            return db.create_playground(UID, password)
 
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_ends_the_role_sessions_before_dropping_the_schema(self, mock_master):
-        mock_conn = fake_master_conn()
-        mock_master.return_value = mock_conn
+    def test_new_tenant_gets_a_role_and_its_own_database_copied_from_the_template(self):
+        cluster = FakeCluster(databases=[db.TEMPLATE_DATABASE])
+        result = self.create(cluster)
 
-        db.drop_playground("3aa19eab05d4")
+        self.assertEqual(result, {"database_name": TENANT, "schema_name": "workspace", "db_role": TENANT})
+        home = cluster.statements(None)
+        in_order(self, home, (
+            f"CREATE ROLE {TENANT} WITH LOGIN PASSWORD",
+            f"ALTER ROLE {TENANT} SET search_path = workspace",
+            f"ALTER ROLE {TENANT} SET statement_timeout = '10s'",
+            f"CREATE DATABASE {TENANT} TEMPLATE stu_template ALLOW_CONNECTIONS false",
+            f"REVOKE ALL ON DATABASE {TENANT} FROM PUBLIC",
+            f"GRANT CONNECT, TEMPORARY ON DATABASE {TENANT} TO {TENANT}",
+            # Opened only after PUBLIC lost CONNECT: a crash in between leaves a closed database.
+            f"ALTER DATABASE {TENANT} ALLOW_CONNECTIONS true",
+        ))
+        self.assertIn("CONNECTION LIMIT 3", home[position(home, "CREATE ROLE")])
+        self.assertNotIn("BEGIN", home)  # CREATE DATABASE cannot run inside a transaction
+        inside = cluster.statements(TENANT)
+        self.assertEqual(inside[0], "BEGIN")
+        self.assertEqual(inside[-1], "COMMIT")
+        in_order(self, inside, (
+            "CREATE SCHEMA IF NOT EXISTS workspace",
+            f"GRANT USAGE, CREATE ON SCHEMA workspace TO {TENANT}",
+        ))
+        self.assertTrue(cluster.all_closed())
 
-        calls = statements(mock_conn)
-        terminate = position(calls, "SELECT pg_terminate_backend")
-        self.assertLess(position(calls, "GRANT r_3aa19eab05d4 TO CURRENT_USER"), terminate)
-        self.assertLess(terminate, position(calls, "DROP SCHEMA"))
-        self.assertRegex(calls[terminate], r"pg_terminate_backend\(pid, \d+\) FROM pg_stat_activity WHERE usename = :role$")
-        self.assertEqual(mock_conn.run.call_args_list[terminate][1], {"role": "r_3aa19eab05d4"})
+    def test_without_the_template_the_database_is_copied_from_template0(self):
+        cluster = FakeCluster()
+        with self.assertLogs("lambdas.shared.db", "WARNING"):
+            self.create(cluster)
+        self.assertIn(f"CREATE DATABASE {TENANT} TEMPLATE template0 ALLOW_CONNECTIONS false", cluster.statements(None))
 
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_without_a_role_only_drops_the_schema(self, mock_master):
-        mock_conn = fake_master_conn(role_exists=False)
-        mock_master.return_value = mock_conn
+    def test_a_retry_finishes_a_tenant_that_was_partly_created(self):
+        cluster = FakeCluster(roles=[TENANT], databases=[TENANT, db.TEMPLATE_DATABASE])
+        self.create(cluster)
 
-        db.drop_playground("3aa19eab05d4")
+        home = cluster.statements(None)
+        self.assertEqual(len([sql for sql in home if sql.startswith(f"ALTER ROLE {TENANT} WITH PASSWORD")]), 1)
+        self.assertFalse([sql for sql in home if sql.startswith(("CREATE ROLE", "CREATE DATABASE"))])
+        # Access and the workspace are set every time, so a run that stopped half way is completed.
+        self.assertIn(f"REVOKE ALL ON DATABASE {TENANT} FROM PUBLIC", home)
+        self.assertIn("CREATE SCHEMA IF NOT EXISTS workspace", cluster.statements(TENANT))
 
-        calls = statements(mock_conn)
-        self.assertIn("DROP SCHEMA IF EXISTS user_3aa19eab05d4 CASCADE", calls)
-        self.assertEqual(calls[-1], "COMMIT")
-        for prefix in ("GRANT", "DROP OWNED", "DROP ROLE", "SELECT pg_terminate_backend"):
-            self.assertFalse([sql for sql in calls if sql.startswith(prefix)], prefix)
+    def test_no_copy_is_made_while_the_template_is_being_rebuilt(self):
+        cluster = FakeCluster(databases=[db.TEMPLATE_STAGING_DATABASE])
+        with self.assertRaisesRegex(RuntimeError, "rebuilt"):
+            self.create(cluster)
+        self.assertFalse([sql for sql in cluster.statements() if sql.startswith("CREATE DATABASE")])
 
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_borrows_other_tenants_privileges_only_while_revoking_their_grants(self, mock_master):
-        mock_conn = fake_master_conn(other_owners=["r_0badc0de0002"])
-        mock_master.return_value = mock_conn
+    def test_a_database_that_appeared_meanwhile_is_not_an_error(self):
+        cluster = FakeCluster(fail={"CREATE DATABASE": DatabaseError({"C": "42P04", "M": "exists"})})
+        with self.assertLogs("lambdas.shared.db", "WARNING"):
+            self.create(cluster)
+        self.assertIn(f"GRANT CONNECT, TEMPORARY ON DATABASE {TENANT} TO {TENANT}", cluster.statements(None))
 
-        db.drop_playground("3aa19eab05d4")
+    def test_any_other_create_database_error_stops_and_closes(self):
+        cluster = FakeCluster(databases=[db.TEMPLATE_DATABASE],
+                              fail={"CREATE DATABASE": DatabaseError({"C": "55006", "M": "template in use"})})
+        with self.assertRaises(DatabaseError):
+            self.create(cluster)
+        self.assertEqual(cluster.statements(TENANT), [])
+        self.assertTrue(cluster.all_closed())
 
-        calls = statements(mock_conn)
-        borrowed = position(calls, "GRANT r_0badc0de0002 TO CURRENT_USER")
-        returned = position(calls, "REVOKE r_0badc0de0002 FROM CURRENT_USER")
-        self.assertLess(borrowed, position(calls, "DROP OWNED BY r_3aa19eab05d4"))
-        self.assertLess(position(calls, "DROP OWNED BY r_3aa19eab05d4"), returned)
-        self.assertLess(returned, position(calls, "COMMIT"))
-
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_revokes_large_object_grants_as_their_non_owner_grantor(self, mock_master):
-        mock_conn = fake_master_conn(regrants=[(16500, "r_0badc0de0002"), (16501, "r_0badc0de0002")])
-        mock_master.return_value = mock_conn
-
-        db.drop_playground("3aa19eab05d4")
-
-        calls = statements(mock_conn)
-        order = [position(calls, prefix) for prefix in (
-            "GRANT r_0badc0de0002 TO CURRENT_USER",
-            "SET LOCAL ROLE r_0badc0de0002",
-            "REVOKE ALL ON LARGE OBJECT 16500, 16501 FROM r_3aa19eab05d4 CASCADE",
-            "RESET ROLE",
-            "DROP OWNED BY r_3aa19eab05d4",
-            "REVOKE r_0badc0de0002 FROM CURRENT_USER",
-            "DROP ROLE r_3aa19eab05d4",
-        )]
-        self.assertEqual(order, sorted(order))
-
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_never_acts_as_a_non_tenant_grantor(self, mock_master):
-        mock_conn = fake_master_conn(regrants=[(16500, "postgres"), (16501, "r_3aa19eab05d4")])
-        mock_master.return_value = mock_conn
-
-        db.drop_playground("3aa19eab05d4")
-
-        calls = statements(mock_conn)
-        self.assertFalse([sql for sql in calls if sql.startswith(("SET LOCAL ROLE", "REVOKE ALL ON LARGE OBJECT"))])
-
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_never_interpolates_a_non_tenant_owner_name(self, mock_master):
-        hostile = ['postgres', 'r_3aa19eab05d4', 'x"; DROP ROLE postgres; --', "R_0BADC0DE0002"]
-        mock_conn = fake_master_conn(other_owners=hostile)
-        mock_master.return_value = mock_conn
-
-        db.drop_playground("3aa19eab05d4")
-
-        calls = statements(mock_conn)
-        grants = [sql for sql in calls if sql.startswith(("GRANT", "REVOKE"))]
-        self.assertEqual(grants, ["GRANT r_3aa19eab05d4 TO CURRENT_USER"])
-
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_rolls_back_and_closes_on_error(self, mock_master):
-        mock_conn = MagicMock()
-
-        def fail_on_role(sql, **params):
-            if sql.startswith("DROP ROLE"):
-                raise RuntimeError("role still owns objects")
-            return [[1]] if "FROM pg_roles" in sql else []
-
-        mock_conn.run.side_effect = fail_on_role
-        mock_master.return_value = mock_conn
-
+    def test_a_failed_workspace_step_rolls_back_and_closes(self):
+        cluster = FakeCluster(databases=[db.TEMPLATE_DATABASE], fail={"GRANT USAGE": RuntimeError("grant failed")})
         with self.assertRaises(RuntimeError):
-            db.drop_playground("3aa19eab05d4")
+            self.create(cluster)
+        inside = cluster.statements(TENANT)
+        self.assertEqual(inside[-1], "ROLLBACK")
+        self.assertNotIn("COMMIT", inside)
+        self.assertTrue(cluster.all_closed())
 
-        calls = [c[0][0] for c in mock_conn.run.call_args_list]
-        self.assertEqual(calls[-1], "ROLLBACK")
-        self.assertNotIn("COMMIT", calls)
-        mock_conn.close.assert_called_once()
+    def test_a_bad_id_is_refused_before_connecting(self):
+        cluster = FakeCluster()
+        with self.assertRaises(ValueError):
+            with patch("lambdas.shared.db.master", side_effect=cluster.master):
+                db.create_playground("x; DROP ROLE postgres", "pw")
+        self.assertEqual(cluster.log, [])
 
-    @patch("lambdas.shared.db.master")
-    def test_drop_playground_rejects_invalid_id_before_connecting(self, mock_master):
+    REVOKE = "REVOKE CREATE ON SCHEMA public FROM PUBLIC"
+
+    def test_schema_public_of_the_new_database_is_closed_to_everyone(self):
+        cluster = FakeCluster(databases=[db.TEMPLATE_DATABASE], public_create=[True, True])
+        self.create(cluster)
+        inside = cluster.statements(TENANT)
+        # From PUBLIC, not from the tenant role: the privilege reaches a role through PUBLIC.
+        revoke = inside.index(self.REVOKE)
+        self.assertLess(inside.index("BEGIN"), revoke)
+        self.assertLess(revoke, inside.index("COMMIT"))
+        lock = next(i for i, sql in enumerate(inside) if "pg_advisory_xact_lock" in sql)
+        checks = [i for i, sql in enumerate(inside) if sql == db.PUBLIC_CAN_CREATE_SQL]
+        self.assertTrue(checks[0] < lock < checks[1] < revoke, inside)
+
+    def test_schema_public_is_left_alone_when_it_is_already_closed(self):
+        cluster = FakeCluster(databases=[db.TEMPLATE_DATABASE], public_create=[False])
+        self.create(cluster)
+        self.assertNotIn(self.REVOKE, cluster.statements())
+        self.assertFalse([sql for sql in cluster.statements() if "pg_advisory_xact_lock" in sql])
+
+
+class TestDbResetPlayground(unittest.TestCase):
+    def reset(self, cluster):
+        with patch("lambdas.shared.db.master", side_effect=cluster.master):
+            db.reset_playground(UID)
+
+    def test_reset_replaces_the_database_and_keeps_the_role(self):
+        cluster = FakeCluster(roles=[TENANT], databases=[TENANT, db.TEMPLATE_DATABASE])
+        self.reset(cluster)
+
+        home = cluster.statements(None)
+        in_order(self, home, (
+            f"GRANT {TENANT} TO CURRENT_USER",
+            f"DROP DATABASE IF EXISTS {TENANT} WITH (FORCE)",
+            f"REVOKE ALL ON DATABASE {TENANT} FROM PUBLIC",
+            f"GRANT CONNECT, TEMPORARY ON DATABASE {TENANT} TO {TENANT}",
+        ))
+        self.assertFalse([sql for sql in home if sql.startswith(("DROP ROLE", "ALTER ROLE", "CREATE ROLE"))])
+        self.assertIn("CREATE SCHEMA IF NOT EXISTS workspace", cluster.statements(TENANT))
+        self.assertTrue(cluster.all_closed())
+
+    def test_reset_without_a_playground_changes_nothing(self):
+        cluster = FakeCluster()
+        with self.assertRaises(LookupError):
+            self.reset(cluster)
+        self.assertFalse([sql for sql in cluster.statements() if sql.startswith("DROP")])
+
+
+class TestDbDropPlayground(unittest.TestCase):
+    def drop(self, cluster):
+        with patch("lambdas.shared.db.master", side_effect=cluster.master):
+            db.drop_playground(UID)
+
+    def test_drop_removes_the_database_then_what_the_role_holds_then_the_role(self):
+        cluster = FakeCluster(roles=[TENANT], role_databases=["stu_0badc0de0002", "playground"])
+        self.drop(cluster)
+
+        everything = cluster.statements()
+        in_order(self, everything, (
+            f"GRANT {TENANT} TO CURRENT_USER",
+            f"DROP DATABASE IF EXISTS {TENANT} WITH (FORCE)",
+            "SELECT pg_terminate_backend",
+            f"DROP ROLE IF EXISTS {TENANT}",
+        ))
+        # Released in the other tenant's database and once in the master's own database (which
+        # also covers shared objects); the master's database is not listed twice.
+        other = cluster.statements("stu_0badc0de0002")
+        self.assertEqual((other[0], other[-1]), ("BEGIN", "COMMIT"))
+        self.assertIn(f"DROP OWNED BY {TENANT}", other)
+        home_releases = [sql for where, sql in cluster.log if where is None and sql == f"DROP OWNED BY {TENANT}"]
+        self.assertEqual(len(home_releases), 1)
+        self.assertNotIn("playground", [where for where, _ in cluster.log])
+        self.assertLess(max(i for i, sql in enumerate(everything) if sql.startswith("DROP OWNED")),
+                        position(everything, "DROP ROLE"))
+        self.assertTrue(cluster.all_closed())
+
+    def test_sessions_elsewhere_are_ended_by_role_name(self):
+        cluster = FakeCluster(roles=[TENANT])
+        self.drop(cluster)
+        terminate = next(sql for sql in cluster.statements() if sql.startswith("SELECT pg_terminate_backend"))
+        self.assertRegex(terminate, r"pg_terminate_backend\(pid, \d+\) FROM pg_stat_activity WHERE usename = :role$")
+
+    def test_without_a_role_only_the_database_is_dropped(self):
+        cluster = FakeCluster()
+        self.drop(cluster)
+        self.assertIn(f"DROP DATABASE IF EXISTS {TENANT} WITH (FORCE)", cluster.statements())
+        for prefix in ("GRANT", "DROP OWNED", "DROP ROLE", "SELECT pg_terminate_backend"):
+            self.assertFalse([sql for sql in cluster.statements() if sql.startswith(prefix)], prefix)
+
+    def test_privileges_of_another_tenant_are_borrowed_only_while_its_grants_are_revoked(self):
+        other = "stu_0badc0de0002"
+        cluster = FakeCluster(roles=[TENANT], role_databases=[other], owners={other: [other]})
+        self.drop(cluster)
+        inside = cluster.statements(other)
+        in_order(self, inside, (
+            f"GRANT {other} TO CURRENT_USER",
+            f"DROP OWNED BY {TENANT}",
+            f"REVOKE {other} FROM CURRENT_USER",
+            "COMMIT",
+        ))
+
+    def test_large_object_grants_are_revoked_as_their_non_owner_grantor(self):
+        other = "stu_0badc0de0002"
+        cluster = FakeCluster(roles=[TENANT], role_databases=[other],
+                              regrants={other: [(16500, other), (16501, other)]})
+        self.drop(cluster)
+        in_order(self, cluster.statements(other), (
+            f"GRANT {other} TO CURRENT_USER",
+            f"SET LOCAL ROLE {other}",
+            f"REVOKE ALL ON LARGE OBJECT 16500, 16501 FROM {TENANT} CASCADE",
+            "RESET ROLE",
+            f"DROP OWNED BY {TENANT}",
+            f"REVOKE {other} FROM CURRENT_USER",
+        ))
+
+    def test_never_acts_as_a_grantor_that_is_not_a_tenant(self):
+        cluster = FakeCluster(roles=[TENANT], regrants={None: [(16500, "postgres"), (16501, TENANT)]})
+        self.drop(cluster)
+        self.assertFalse([sql for sql in cluster.statements()
+                          if sql.startswith(("SET LOCAL ROLE", "REVOKE ALL ON LARGE OBJECT"))])
+
+    def test_never_puts_a_name_that_is_not_a_tenant_into_sql(self):
+        hostile = ["postgres", TENANT, 'x"; DROP ROLE postgres; --', "STU_0BADC0DE0002", "r_0badc0de00022"]
+        cluster = FakeCluster(roles=[TENANT], owners={None: hostile})
+        self.drop(cluster)
+        grants = [sql for sql in cluster.statements() if sql.startswith(("GRANT", "REVOKE"))]
+        self.assertEqual(grants, [f"GRANT {TENANT} TO CURRENT_USER"])
+
+    def test_a_tenant_of_the_old_design_is_removed_too(self):
+        legacy = f"r_{UID}"
+        cluster = FakeCluster(roles=[legacy, TENANT], owners={None: ["r_0badc0de0002"]})
+        self.drop(cluster)
+
+        everything = cluster.statements()
+        in_order(self, everything, (
+            f"GRANT {legacy} TO CURRENT_USER",
+            f"DROP SCHEMA IF EXISTS user_{UID} CASCADE",
+            f"DROP OWNED BY {legacy}",
+            f"DROP ROLE IF EXISTS {legacy}",
+            f"DROP DATABASE IF EXISTS {TENANT} WITH (FORCE)",
+            f"DROP ROLE IF EXISTS {TENANT}",
+        ))
+        # An old-design tenant that granted privileges to it is borrowed like a current one.
+        self.assertIn("GRANT r_0badc0de0002 TO CURRENT_USER", everything)
+
+    def test_without_an_old_design_role_only_the_old_schema_name_is_dropped_if_present(self):
+        cluster = FakeCluster(roles=[TENANT])
+        self.drop(cluster)
+        self.assertIn(f"DROP SCHEMA IF EXISTS user_{UID} CASCADE", cluster.statements(None))
+        legacy_role_steps = (f"GRANT r_{UID}", f"DROP OWNED BY r_{UID}", f"DROP ROLE IF EXISTS r_{UID}")
+        self.assertFalse([sql for sql in cluster.statements() if sql.startswith(legacy_role_steps)])
+
+    def test_a_failed_release_rolls_back_and_keeps_the_role(self):
+        cluster = FakeCluster(roles=[TENANT], fail={"DROP OWNED": RuntimeError("still owns objects")})
+        with self.assertRaises(RuntimeError):
+            self.drop(cluster)
+        self.assertEqual(cluster.statements()[-1], "ROLLBACK")
+        self.assertFalse([sql for sql in cluster.statements() if sql.startswith("DROP ROLE")])
+        self.assertTrue(cluster.all_closed())
+
+    def test_a_bad_id_is_refused_before_connecting(self):
+        cluster = FakeCluster()
         for bad_id in ("", "3AA19EAB05D4", "x; DROP SCHEMA public", None):
             with self.subTest(bad_id=bad_id):
                 with self.assertRaises(ValueError):
-                    db.drop_playground(bad_id)
-        mock_master.assert_not_called()
-
-    @patch("lambdas.shared.db.master")
-    def test_create_playground_rolls_back_and_closes_on_error(self, mock_master):
-        mock_conn = MagicMock()
-
-        def fail_on_grant(sql):
-            if sql.startswith("GRANT"):
-                raise RuntimeError("grant failed")
-            return [] if "SELECT 1 FROM pg_roles" in sql else None
-
-        mock_conn.run.side_effect = fail_on_grant
-        mock_master.return_value = mock_conn
-
-        with self.assertRaises(RuntimeError):
-            db.create_playground("3aa19eab05d4", "test_pass")
-
-        calls = [c[0][0] for c in mock_conn.run.call_args_list]
-        self.assertEqual(calls[-1], "ROLLBACK")
-        self.assertNotIn("COMMIT", calls)
-        mock_conn.close.assert_called_once()
+                    with patch("lambdas.shared.db.master", side_effect=cluster.master):
+                        db.drop_playground(bad_id)
+        self.assertEqual(cluster.log, [])
 
 
-class TestDropPlaygroundWithTooManyObjects(unittest.TestCase):
-    """SQLSTATE 53200: the role owns more objects than one transaction can lock."""
+class TestDbMasterDatabase(unittest.TestCase):
+    @patch("lambdas.shared.db.connect")
+    def test_master_opens_its_own_database_unless_told_otherwise(self, mock_connect):
+        env = {"LOCAL_MASTER_USER": "m", "LOCAL_MASTER_PASSWORD": "p", "LOCAL_MASTER_DATABASE": "playground"}
+        with patch.dict(os.environ, env, clear=True):
+            db.master()
+            db.master(database=TENANT)
+        self.assertEqual([c.kwargs["database"] for c in mock_connect.call_args_list], ["playground", TENANT])
 
-    ROLE = "r_3aa19eab05d4"
-
-    def failing_transaction(self, code="53200"):
-        conn = MagicMock()
-
-        def run(sql, **params):
-            if "FROM pg_roles" in sql:
-                return [[1]]
-            if sql.startswith("DROP SCHEMA"):
-                raise DatabaseError({"C": code, "M": "out of shared memory"})
-            return []
-
-        conn.run.side_effect = run
-        return conn
-
-    def batch_connection(self, counts, role_exists=True):
-        conn = MagicMock()
-        remaining = iter(counts)
-
-        def run(sql, **params):
-            if "FROM pg_roles" in sql:
-                return [[1]] if role_exists else []
-            if sql == db.OWNED_COUNT_SQL:
-                return [[next(remaining)]]
-            return []
-
-        conn.run.side_effect = run
-        return conn
-
-    @patch("lambdas.shared.db.master")
-    def test_objects_are_removed_in_batches_and_then_the_drop_runs_again(self, mock_master):
-        first, batches, final = self.failing_transaction(), self.batch_connection([250, 150, 50, 0]), fake_master_conn()
-        mock_master.side_effect = [first, batches, final]
-
-        db.drop_playground("3aa19eab05d4")
-
-        self.assertEqual(statements(first)[-1], "ROLLBACK")
-        batch_calls = statements(batches)
-        self.assertEqual(batch_calls[1], f"GRANT {self.ROLE} TO CURRENT_USER")  # needed to drop what the role owns
-        self.assertEqual(batch_calls.count(db._drop_batch_sql(self.ROLE)), 3)
-        self.assertNotIn("BEGIN", batch_calls)  # each batch commits by itself, so progress survives a timeout
-        self.assertEqual(statements(final)[-1], "COMMIT")
-        self.assertIn(f"DROP ROLE {self.ROLE}", statements(final))
-        for conn in (first, batches, final):
-            conn.close.assert_called_once()
-
-    @patch("lambdas.shared.db.master")
-    def test_batches_stop_when_they_no_longer_remove_anything(self, mock_master):
-        batches = self.batch_connection([40, 40])  # only kinds the batch does not drop are left
-        mock_master.side_effect = [self.failing_transaction(), batches, self.failing_transaction()]
-
-        with self.assertRaises(DatabaseError):  # the second failure is reported, not retried for ever
-            db.drop_playground("3aa19eab05d4")
-        self.assertEqual(statements(batches).count(db._drop_batch_sql(self.ROLE)), 1)
-        self.assertEqual(mock_master.call_count, 3)
-
-    @patch("lambdas.shared.db.master")
-    def test_any_other_error_is_raised_without_batches(self, mock_master):
-        mock_master.side_effect = [self.failing_transaction(code="2BP01")]
-
-        with self.assertRaises(DatabaseError):
-            db.drop_playground("3aa19eab05d4")
-        self.assertEqual(mock_master.call_count, 1)
-
-    @patch("lambdas.shared.db.master")
-    def test_missing_role_has_nothing_to_remove_in_batches(self, mock_master):
-        batches = self.batch_connection([], role_exists=False)
-        mock_master.side_effect = [self.failing_transaction(), batches, fake_master_conn(role_exists=False)]
-
-        db.drop_playground("3aa19eab05d4")
-        self.assertEqual(len(statements(batches)), 1)  # only the look-up of the role
-
-    def test_batch_drops_by_the_name_postgresql_quoted(self):
-        sql = db._drop_batch_sql(self.ROLE)
-
-        # A tenant picks its table names; pg_identify_object returns them quoted.
-        self.assertIn("pg_identify_object(d.classid, d.objid, 0)", sql)
-        self.assertIn("format('DROP %s IF EXISTS %s CASCADE', o.type, o.identity)", sql)
-        self.assertIn("lo_unlink(o.objid)", sql)  # a large object has no DROP statement
-        self.assertIn(f"'{self.ROLE}'::regrole", sql)
-        self.assertIn(f"ORDER BY s.objid DESC LIMIT {db.DROP_BATCH_SIZE}", sql)  # dependents before what they depend on
-        self.assertIn("x.deptype = 'i'", sql)                # an identity column's sequence goes with its table
-        self.assertIn("EXCEPTION WHEN OTHERS THEN NULL", sql)  # one object that will not drop does not stop the batch
-        self.assertNotIn(":", sql.replace("::", ""))  # nothing pg8000 would read as a :name placeholder
+    @patch("lambdas.shared.db.connect")
+    @patch("lambdas.shared.db.read_secret")
+    def test_aws_master_uses_db_name_unless_told_otherwise(self, mock_secret, mock_connect):
+        mock_secret.return_value = {"username": "admin", "password": "pw"}
+        env = {"DB_SECRET_NAME": "sqlpg/master-credentials", "DB_HOST": "db.example"}
+        with patch.dict(os.environ, env, clear=True):
+            db.master()
+            db.master(database=TENANT)
+        # None makes connect() fall back to DB_NAME.
+        self.assertEqual([c.kwargs["database"] for c in mock_connect.call_args_list], [None, TENANT])
 
 
 class TestDbSessionLimits(unittest.TestCase):
     @patch("lambdas.shared.db.connect")
-    def test_user_conn_reasserts_timeout_and_search_path(self, mock_connect):
+    def test_user_conn_opens_the_tenant_database_and_reasserts_the_limits(self, mock_connect):
         conn = MagicMock()
         mock_connect.return_value = conn
         env = {"LOCAL_USER_PASSWORD": "pw"}
         with patch.dict(os.environ, env, clear=True):
-            result = db.user_conn("3aa19eab05d4")
+            result = db.user_conn(UID)
 
         self.assertIs(result, conn)
+        kwargs = mock_connect.call_args.kwargs
+        self.assertEqual((kwargs["user"], kwargs["database"]), (TENANT, TENANT))
         self.assertEqual([c[0][0] for c in conn.run.call_args_list], [
             "SET statement_timeout = '10s'",
-            "SET search_path = user_3aa19eab05d4",
+            "SET search_path = workspace",
         ])
         conn.close.assert_not_called()
 
@@ -466,19 +477,31 @@ class TestDbSessionLimits(unittest.TestCase):
         mock_connect.return_value = conn
         with patch.dict(os.environ, {"LOCAL_USER_PASSWORD": "pw"}, clear=True):
             with self.assertRaises(RuntimeError):
-                db.user_conn("3aa19eab05d4")
+                db.user_conn(UID)
         conn.close.assert_called_once()
 
     @patch("lambdas.shared.db.connect")
     @patch("lambdas.shared.db.read_secret")
-    def test_user_conn_applies_limits_in_aws_mode_too(self, mock_secret, mock_connect):
-        mock_secret.return_value = {"username": "r_3aa19eab05d4", "password": "pw"}
+    def test_user_conn_in_aws_mode_takes_user_and_database_from_the_tenant_secret(self, mock_secret, mock_connect):
+        mock_secret.return_value = {"username": TENANT, "database": TENANT, "password": "pw"}
         conn = MagicMock()
         mock_connect.return_value = conn
         env = {"DB_SECRET_NAME": "sqlpg/master-credentials", "DB_HOST": "db.example"}
         with patch.dict(os.environ, env, clear=True):
-            db.user_conn("3aa19eab05d4")
+            db.user_conn(UID)
+        mock_secret.assert_called_once_with(f"sqlpg/pg/{UID}")
+        kwargs = mock_connect.call_args.kwargs
+        self.assertEqual((kwargs["user"], kwargs["database"], kwargs["host"]), (TENANT, TENANT, "db.example"))
         self.assertEqual(conn.run.call_count, 2)
+
+    @patch("boto3.client")
+    def test_tenant_secret_names_the_role_and_the_database(self, mock_boto_client):
+        mock_sm = MagicMock()
+        mock_sm.create_secret.return_value = {"ARN": "arn:test"}
+        mock_boto_client.return_value = mock_sm
+        db.create_user_secret(UID, "pw")
+        payload = json.loads(mock_sm.create_secret.call_args.kwargs["SecretString"])
+        self.assertEqual(payload, {"username": TENANT, "database": TENANT, "password": "pw"})
 
 
 class TestRunSingleStatement(unittest.TestCase):

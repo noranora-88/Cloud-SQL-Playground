@@ -22,7 +22,7 @@ class SharedSamplesLocal(unittest.TestCase):
         conn = db.master()
         try:
             for uid in self.UIDS:
-                rows = db.run_single_statement(conn, f"SELECT count(*) FROM pg_namespace WHERE nspname = 'user_{uid}'")
+                rows = db.run_single_statement(conn, f"SELECT count(*) FROM pg_database WHERE datname = '{db.tenant_name(uid)}'")
                 self.assertEqual(rows, [[0]], "refuse existing fixture")
         finally:
             conn.close()
@@ -59,7 +59,7 @@ class SharedSamplesLocal(unittest.TestCase):
                                                      for t in catalog.get_dataset("school")["tables"]})
         self.assertEqual(self.request(uid, "DELETE FROM enrollments")[0], 200)
         self.assertEqual(self.request(self.UIDS[1], "SELECT count(*) FROM sample_school.students")[1]["rows"], [[50]])
-        db.reset_schema(uid)
+        db.reset_playground(uid)
         self.assertEqual(self.request(uid, "CREATE TABLE notes (id int)")[0], 200)
         response = schema.lambda_handler({"requestContext": {"http": {"method": "GET"},
             "authorizer": {"lambda": {"user_id": uid}}}}, None)
@@ -70,13 +70,14 @@ class SharedSamplesLocal(unittest.TestCase):
         self.assertFalse(any(self.UIDS[1] in t["name"] for t in body["tables"]))
 
     def test_wrong_installed_revision_is_hidden_under_real_tenant_permissions(self):
-        conn = db.master()
+        tenant = db.tenant_name(self.UIDS[0])
+        conn = db.master(database=tenant)
         try:
             db.run_single_statement(conn, "BEGIN")
             db.run_single_statement(conn, "COMMENT ON SCHEMA sample_school IS 'sqlpg-shared-v2:wrong-data'")
             # SET permission is temporary fixture setup and is rolled back with the marker.
-            db.run_single_statement(conn, f"GRANT r_{self.UIDS[0]} TO CURRENT_USER WITH SET TRUE")
-            db.run_single_statement(conn, f"SET LOCAL ROLE r_{self.UIDS[0]}")
+            db.run_single_statement(conn, f"GRANT {tenant} TO CURRENT_USER WITH SET TRUE")
+            db.run_single_statement(conn, f"SET LOCAL ROLE {tenant}")
             tables, relationships = shared_samples.metadata(conn)
             self.assertEqual(len(tables), 10)
             self.assertFalse(any(table["schema"] == "sample_school" for table in tables))

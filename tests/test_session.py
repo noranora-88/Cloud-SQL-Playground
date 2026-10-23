@@ -42,7 +42,10 @@ class FakeTable:
         self.item = dict(Item)
         self.puts.append(Item["status"])
 
-    def delete_item(self, Key, ConditionExpression, ExpressionAttributeNames, ExpressionAttributeValues):
+    def delete_item(self, Key, ConditionExpression=None, ExpressionAttributeNames=None, ExpressionAttributeValues=None):
+        if ConditionExpression is None:  # unconditional delete of the record
+            self.item = None
+            return
         assert ConditionExpression == "#s = :creating AND create_token = :token", ConditionExpression
         if not self.item or self.item["status"] != "CREATING" \
                 or self.item.get("create_token") != ExpressionAttributeValues[":token"]:
@@ -50,12 +53,15 @@ class FakeTable:
         self.item = None
 
 
+PLAYGROUND = {"database_name": f"stu_{UID}", "schema_name": "workspace", "db_role": f"stu_{UID}"}
+
+
 class ProvisioningTests(unittest.TestCase):
     def setUp(self):
         self.table = FakeTable()
         self.db = MagicMock()
         self.db.create_user_secret.return_value = "arn:secret"
-        self.db.create_playground.return_value = {"schema_name": f"user_{UID}", "db_role": f"r_{UID}"}
+        self.db.create_playground.return_value = PLAYGROUND
         for patcher in (patch.object(lifecycle, "table", return_value=self.table),
                         patch.object(session, "db", self.db),
                         patch("time.time", return_value=10000)):
@@ -72,7 +78,8 @@ class ProvisioningTests(unittest.TestCase):
         self.db.create_playground.assert_called_once()
 
     def test_active_playground_is_returned_without_creating_anything(self):
-        self.table.item = {"user_id": UID, "status": "ACTIVE", "created_at": 1, "last_active_at": 2}
+        self.table.item = {"user_id": UID, "status": "ACTIVE", "created_at": 1, "last_active_at": 2,
+                           "database_name": f"stu_{UID}"}
 
         self.assertEqual(session.provision_aws_database(UID)["created_at"], 1)
         self.db.create_user_secret.assert_not_called()
@@ -89,7 +96,7 @@ class ProvisioningTests(unittest.TestCase):
                 session.provision_aws_database(UID)
             except lifecycle.SessionUnavailable as exc:
                 outcome["second"] = exc
-            return {"schema_name": f"user_{UID}", "db_role": f"r_{UID}"}
+            return PLAYGROUND
 
         self.db.create_playground.side_effect = second_request_arrives
         first = session.provision_aws_database(UID)
@@ -101,6 +108,19 @@ class ProvisioningTests(unittest.TestCase):
         self.db.create_playground.assert_called_once()
         self.db.drop_playground.assert_not_called()       # nobody rolled the winner back
         self.db.delete_user_secret.assert_not_called()
+
+    def test_a_playground_of_the_old_design_is_removed_and_created_again(self):
+        # Made before each tenant had its own database: no database_name, secret names r_<uid>.
+        self.table.item = {"user_id": UID, "status": "ACTIVE", "created_at": 1, "last_active_at": 2,
+                           "schema_name": f"user_{UID}", "db_role": f"r_{UID}"}
+        with self.assertLogs(session.logger, "WARNING"):
+            item = session.provision_aws_database(UID)
+
+        self.db.drop_playground.assert_called_once_with(UID)
+        self.db.delete_user_secret.assert_not_called()  # overwritten instead, see the docstring
+        self.assertEqual(item["database_name"], f"stu_{UID}")
+        self.assertEqual(self.table.puts, ["CREATING", "ACTIVE"])
+        self.db.create_playground.assert_called_once()
 
     def test_request_that_lost_the_reservation_returns_the_playground_once_it_is_active(self):
         active = {"user_id": UID, "status": "ACTIVE", "created_at": 9990, "last_active_at": 9990}
@@ -125,14 +145,29 @@ class ProvisioningTests(unittest.TestCase):
             session.provision_aws_database(UID)
         self.db.create_user_secret.assert_not_called()
 
-    def test_failed_creation_removes_secret_and_reservation_so_the_user_can_try_again(self):
+    def test_failed_creation_removes_what_was_made_so_the_user_can_try_again(self):
         self.db.create_playground.side_effect = RuntimeError("database down")
 
         with self.assertRaises(RuntimeError):
             session.provision_aws_database(UID)
+        # create_playground cannot run in one transaction, so a part of the tenant may exist.
+        self.db.drop_playground.assert_called_once_with(UID)
         self.db.delete_user_secret.assert_called_once_with("arn:secret")
-        self.db.drop_playground.assert_not_called()  # nothing was created in the database
         self.assertIsNone(self.table.item)
+
+    def test_a_failed_rollback_still_reports_the_original_error_and_cleans_up_the_rest(self):
+        self.db.create_playground.side_effect = RuntimeError("database down")
+        self.db.drop_playground.side_effect = RuntimeError("drop failed too")
+
+        with self.assertLogs(session.logger, level="ERROR"), self.assertRaisesRegex(RuntimeError, "database down"):
+            session.provision_aws_database(UID)
+        self.db.delete_user_secret.assert_called_once_with("arn:secret")
+        self.assertIsNone(self.table.item)
+
+    def test_the_active_record_names_the_tenant_database(self):
+        item = session.provision_aws_database(UID)
+        self.assertEqual((item["database_name"], item["schema_name"], item["db_role"]),
+                         (f"stu_{UID}", "workspace", f"stu_{UID}"))
 
     def test_failure_after_the_database_step_also_drops_the_playground(self):
         with patch.object(session, "save_playground_record", side_effect=RuntimeError("DynamoDB down")):
@@ -145,7 +180,7 @@ class ProvisioningTests(unittest.TestCase):
     def test_request_whose_reservation_was_taken_over_does_not_roll_back_the_new_owner(self):
         def taken_over(*args, **kwargs):
             self.table.item["create_token"] = "someone-else"
-            return {"schema_name": f"user_{UID}", "db_role": f"r_{UID}"}
+            return PLAYGROUND
 
         self.db.create_playground.side_effect = taken_over
         with self.assertRaises(lifecycle.SessionUnavailable):
@@ -170,6 +205,12 @@ class SessionResponseTests(unittest.TestCase):
         self.assertEqual(response["statusCode"], 500)
         self.assertEqual(json.loads(response["body"]), {"error": "Internal error (request ID req-123)"})
         self.assertIn(secret_text, "\n".join(logs.output))
+
+    def test_get_treats_a_playground_of_the_old_design_as_missing(self):
+        old = {"user_id": UID, "status": "ACTIVE", "created_at": 1, "last_active_at": 2, "schema_name": f"user_{UID}"}
+        with patch.object(session, "get_playground_record", return_value=old):
+            response = session.lambda_handler(self.event("GET"), MagicMock())
+        self.assertEqual(response["statusCode"], 404)
 
     def test_busy_playground_reaches_the_router_as_409(self):
         with patch("boto3.client"), patch("boto3.resource"):

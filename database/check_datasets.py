@@ -10,7 +10,7 @@ these environment variables through lambdas.shared.db (defaults in brackets):
     LOCAL_MASTER_USER, LOCAL_MASTER_PASSWORD   required: the master role
     LOCAL_MASTER_HOST [127.0.0.1], LOCAL_MASTER_PORT [5432], LOCAL_MASTER_DATABASE [playground]
     LOCAL_USER_PASSWORD                        required: the password given to each playground role
-    LOCAL_USER_HOST [127.0.0.1], LOCAL_USER_PORT [5432], LOCAL_USER_DATABASE [playground]
+    LOCAL_USER_HOST [127.0.0.1], LOCAL_USER_PORT [5432]   each playground role logs in to its own database
     DB_HOST [127.0.0.1], DB_PORT [5432], DB_NAME [playground]   other connections of the shared module
 
 PowerShell (localdev is the password of docker-compose.yml):
@@ -25,7 +25,9 @@ bash:
     export LOCAL_MASTER_USER=postgres LOCAL_MASTER_PASSWORD=localdev LOCAL_USER_PASSWORD=check-datasets-only
     python -m database.check_datasets
 
-It creates and drops the playgrounds d5c0ffee0001 and d5c0ffee0002. Exit code 1: a check failed.
+Each playground is its own database, copied from the template database; build that first with
+python -m lambdas.provisioning.setup_databases --run. It creates and drops the playgrounds
+d5c0ffee0001 and d5c0ffee0002. Exit code 1: a check failed.
 """
 
 import json
@@ -86,7 +88,12 @@ def scalar(user_id, sql):
 
 
 def metadata(user_id):
-    return call(schema_handler, user_id, "GET", "/api/schema/metadata")[1]
+    """The user's own tables and keys, without the read-only shared samples every database has."""
+    body = call(schema_handler, user_id, "GET", "/api/schema/metadata")[1]
+    return {**body,
+            "tables": [table for table in body.get("tables", []) if not table.get("read_only")],
+            "relationships": [row for row in body.get("relationships", [])
+                              if row.get("from_schema") == db.WORKSPACE_SCHEMA]}
 
 
 def table_names(user_id):

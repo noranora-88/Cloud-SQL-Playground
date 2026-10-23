@@ -74,22 +74,25 @@ def lambda_handler(event, context):
             conn = db.user_conn(user_id)
             row = conn.run(
                 "SELECT current_user, current_schema(), "
-                "current_setting('statement_timeout')"
+                "current_setting('statement_timeout'), current_database()"
             )[0]
-            expected_role = f"r_{user_id}"
-            expected_schema = f"user_{user_id}"
-            if row[0] != expected_role or row[1] != expected_schema:
+            expected_role = db.tenant_name(user_id)
+            expected_schema = db.WORKSPACE_SCHEMA
+            if row[0] != expected_role or row[1] != expected_schema or row[3] != expected_role:
                 return response(409, {
                     "error": "playground identity mismatch",
                     "expected_role": expected_role,
                     "actual_role": row[0],
                     "expected_schema": expected_schema,
                     "actual_schema": row[1],
+                    "expected_database": expected_role,
+                    "actual_database": row[3],
                 })
             return response(200, {
                 "status": item["status"],
                 "user_id": user_id,
                 "db_role": row[0],
+                "database_name": row[3],
                 "current_schema": row[1],
                 "statement_timeout": row[2],
             })
@@ -113,6 +116,7 @@ def lambda_handler(event, context):
         return response(201, {
             "status": item["status"],
             "user_id": item["user_id"],
+            "database_name": item["database_name"],
             "schema_name": item["schema_name"],
             "db_role": item["db_role"],
         })

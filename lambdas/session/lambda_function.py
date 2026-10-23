@@ -90,10 +90,32 @@ def release_playground_record(user_id, token):
             logger.exception("could not remove the CREATING record of %s", user_id)
 
 
+def from_old_design(item):
+    """True for an ACTIVE record made before each tenant had its own database (no database_name).
+
+    Its secret names role r_<uid> and no database, so every request would fail. Such a record is
+    treated as missing: POST /session removes what it points to and creates the playground again.
+    """
+    return bool(item) and item.get("status") == "ACTIVE" and not item.get("database_name")
+
+
+def replace_old_design_playground(user_id):
+    """Remove an old-design playground (schema, role, record) so it can be created again.
+
+    The secret is kept: create_user_secret overwrites it, and Secrets Manager may refuse a name
+    for a short while after it was deleted.
+    """
+    logger.warning("replacing the old-design playground of %s", user_id)
+    db.drop_playground(user_id)  # also removes user_<uid> and r_<uid>
+    lifecycle.table().delete_item(Key={"user_id": user_id})
+
+
 def provision_aws_database(user_id):
     db.validate_user_id(user_id)
     existing = get_playground_record(user_id)
-    if existing is not None and existing.get("status") == "ACTIVE":
+    if from_old_design(existing):
+        replace_old_design_playground(user_id)
+    elif existing is not None and existing.get("status") == "ACTIVE":
         return existing
 
     token = uuid.uuid4().hex
@@ -105,19 +127,21 @@ def provision_aws_database(user_id):
 
     password = secrets.token_urlsafe(24)
     secret_arn = None
-    database_created = False
     try:
         secret_arn = db.create_user_secret(user_id, password)
         playground = db.create_playground(user_id, password=password)
-        database_created = True
         return save_playground_record(user_id, playground, token)
     except Exception as exc:
         if lifecycle.conditional_failure(exc):
-            # The reservation ran out and another request took the record over. The schema, role
+            # The reservation ran out and another request took the record over. The database, role
             # and secret are that request's now, so nothing is rolled back here.
             raise lifecycle.SessionUnavailable("Playground unavailable or busy; retry shortly") from exc
-        if database_created:
+        # create_playground cannot run in one transaction, so a failure can leave part of the
+        # tenant (the role, or the database without its workspace). drop_playground removes any part.
+        try:
             db.drop_playground(user_id)
+        except Exception:
+            logger.exception("could not roll back the partly created playground of %s", user_id)
         if secret_arn is not None:
             db.delete_user_secret(secret_arn)
         release_playground_record(user_id, token)
@@ -135,6 +159,7 @@ def save_playground_record(user_id, playground, token):
     now = int(time.time())
     item = {
         "user_id": user_id,
+        "database_name": playground["database_name"],
         "schema_name": playground["schema_name"],
         "db_role": playground["db_role"],
         "secret_name": f"sqlpg/pg/{user_id}",
@@ -157,11 +182,12 @@ def get_playground_record(user_id):
 
 def playground_view(item):
     user_id = item.get("user_id")
-    schema_name = item.get("schema_name") or (f"user_{user_id}" if user_id else "unknown")
+    schema_name = item.get("schema_name") or db.WORKSPACE_SCHEMA
     idle = int(os.environ.get("IDLE_MINUTES", "30"))
     expires = int(item.get("last_active_at", 0)) + idle * 60
     return {
         "user_id": user_id,
+        "database_name": item.get("database_name") or db.tenant_name(user_id),
         "schema_name": schema_name,
         "status": item.get("status", "ACTIVE"),
         "created_at": int(item.get("created_at", 0)),
@@ -247,6 +273,8 @@ def lambda_handler(event, context):
         try:
             if method == "GET":
                 item = get_playground_record(user_id)
+                if from_old_design(item):
+                    item = None  # the client then sends POST /session, which replaces it
                 if not item or item.get("status") != "ACTIVE":
                     return {"statusCode": 404, "headers": cors_headers(), "body": json.dumps({"error": "No active playground found"})}
                 return {"statusCode": 200, "headers": cors_headers(), "body": json.dumps(playground_view(item))}
