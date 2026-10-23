@@ -94,6 +94,20 @@ The automation provisions the following resources:
 
 ---
 
+## 4.1 ขั้นตอนที่สคริปต์ไม่ได้ทำ (ต้องทำเองหลังสคริปต์จบ)
+
+สคริปต์สร้างโครงระบบและอัปโหลด CSV แต่**ไม่ได้ทำให้ระบบพร้อมใช้งานเต็มรูปแบบ** ตรวจจาก `scripts/setup_new_account.py` แล้วพบว่าไม่มีขั้นต่อไปนี้ (ข้อความ `PROVISIONING COMPLETE` ที่สคริปต์พิมพ์หมายถึงสร้างทรัพยากรครบ ไม่ใช่ใช้งานได้ทันที):
+
+| ขั้น | ทำไมต้องทำ | วิธีทำ |
+|---|---|---|
+| สร้าง template database `stu_template` | ถ้าไม่มี ทุก playground จะถูกคัดลอกจาก `template0` ไม่มีชุดตัวอย่าง `sample_*` และ database อื่นของ master ยังเปิดให้ผู้ใช้ต่อได้จนกว่าจะรันขั้นนี้ | invoke Lambda ตรงด้วย handler `lambdas.provisioning.setup_databases.lambda_handler` ในรูปแบบเดียวกับ Router (ต้องอยู่ใน VPC, timeout อย่างน้อย 60 วินาที) payload `{"confirm": "SETUP_DATABASES"}` (เพิ่ม `"rebuild": true` ถ้าชุดข้อมูลเปลี่ยน) ดูรายละเอียดที่ `database/README.md` และ docstring ของ `lambdas/provisioning/setup_databases.py` ตรวจว่า `still_open` เป็น `[]` |
+| Build และอัปโหลดหน้าเว็บ | สคริปต์ไม่สร้างหน้าเว็บ | `cd frontend`, ตั้ง `VITE_API_BASE` เป็น URL ของ API Gateway ใหม่ และ `VITE_USE_MOCK=false` แล้ว `npm run build` อัปโหลดผลลัพธ์ขึ้น S3 ตามที่เลือก (ดู `frontend/README.md`) |
+| เปิด Cleanup | สคริปต์สร้างไว้ในสถานะ `DISABLED` และ `DRY_RUN=true` (บรรทัด `DRY_RUN` และ `State="DISABLED"` ในสคริปต์) ถ้าไม่เปิด playground ที่ไม่ได้ใช้จะไม่ถูกลบ | เปิด rule `sqlpg-cleanup-every-5min` และตั้ง `DRY_RUN=false` ทั้ง Router และ Cleanup เมื่อพร้อมใช้งานจริง ตั้ง `IDLE_MINUTES` ให้ตรงกัน |
+
+ข้อมูลที่**ไม่ถูกย้าย**ไปบัญชีใหม่: ข้อมูลใน database ของผู้ใช้ (playground เป็นของชั่วคราวและสร้างใหม่ได้), ประวัติ query, ลิงก์แชร์ และผู้ใช้ที่ admin สร้างเพิ่ม บัญชีเดโมถูกสร้างใหม่และได้ `user_id` ใหม่ทุกครั้ง บันทึกนี้ไม่มีเหตุผลที่ทีมบันทึกไว้ว่าทำไมไม่ย้ายข้อมูลผู้ใช้
+
+---
+
 ## 5. Verification
 
 Upon completion, the setup script prints the deployed API Gateway endpoint:
