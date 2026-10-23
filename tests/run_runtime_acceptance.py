@@ -83,7 +83,7 @@ def run(base, accounts, revision, *, api=None):
             candidates.add(actor)  # A lost POST response can still have created a session.
             status, body, meta = api.call('POST', '/session', token=tokens[actor])
             good = (status == 201 and isinstance(body, dict) and body.get('user_id') == uids[actor]
-                    and body.get('schema_name') == f'user_{uids[actor]}' and bool(meta.get('request_id')))
+                    and body.get('schema_name') == 'workspace' and bool(meta.get('request_id')))
             record(f'{actor}: create private fixture', 'PASS' if good else 'FAIL', method='POST', path='/session',
                    http_status=status, request_id=meta.get('request_id', ''))
             if not good:
@@ -94,7 +94,7 @@ def run(base, accounts, revision, *, api=None):
                     break
                 time.sleep(.5)
             tables = body.get('tables') if isinstance(body, dict) else None
-            empty = (status == 200 and isinstance(body, dict) and body.get('schema') == f'user_{uids[actor]}'
+            empty = (status == 200 and isinstance(body, dict) and body.get('schema') == 'workspace'
                 and body.get('user_id') == uids[actor] and isinstance(tables, list)
                 and all(isinstance(table, dict) and table.get('read_only') is True for table in tables))
             if not empty or not meta.get('request_id'):

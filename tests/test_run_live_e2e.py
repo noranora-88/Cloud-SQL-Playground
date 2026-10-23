@@ -79,7 +79,7 @@ class FakeApi:
                 return 401, {}, "r"
             return 200, {"s3_key": f"uploads/{UID}/e2e-check.csv", "upload_url": "u"}, "r"
         if key == ("POST", "/session"):
-            return 201, {"user_id": UID, "schema_name": f"user_{UID}", "created_at": "c"}, "r"
+            return 201, {"user_id": UID, "schema_name": "workspace", "created_at": "c"}, "r"
         if key == ("GET", "/datasets"):
             return 200, {"datasets": self.listing_datasets}, "r"
         if key in (("POST", "/datasets/import"), ("POST", "/api/dataset/reset")):
@@ -94,7 +94,7 @@ class FakeApi:
             return 200, {"tables": [{"name": "students"}, {"name": "enrollments"}]}, "r"
         if key == ("POST", "/api/query/execute"):
             if 'pg_shdepend' in data['sql']:
-                return 200, {'rows': [[f'user_{UID}', f'r_{UID}', False, False, False, 0, 0, 0, 0]]}, 'r'
+                return 200, {'rows': [['workspace', f'stu_{UID}', False, False, False, 0, 0, 0, 0]]}, 'r'
             if "DROP" in data["sql"]:
                 return 403, {}, "r"
             if data.get("explain"):
@@ -142,7 +142,7 @@ class CompanyStepsTests(unittest.TestCase):
         def with_old_enum(*args, **kwargs):
             if (kwargs.get('data') or {}).get('sql') == run_live_e2e.EMPTY_PRIVATE_SQL:
                 fake.calls.append((args[1], args[2], kwargs['data']))
-                return 200, {'rows': [[f'user_{UID}', f'r_{UID}', False, False, False, 0, 0, 2, 1]]}, 'old-enum'
+                return 200, {'rows': [['workspace', f'stu_{UID}', False, False, False, 0, 0, 2, 1]]}, 'old-enum'
             return fake(*args, **kwargs)
         code, out, errors = run_with(with_old_enum)
         self.assertEqual(code, 1)

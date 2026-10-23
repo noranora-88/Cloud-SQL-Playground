@@ -67,7 +67,7 @@ def run(base_url, accounts, revision):
             candidates.add(actor)  # A lost response does not prove that nothing was created.
             session = check(actor, 'create fixture', 'POST', '/session', {201}, token=tokens[actor],
                             predicate=lambda body: body.get('user_id') == uids[actor]
-                            and body.get('schema_name') == f'user_{uids[actor]}')
+                            and body.get('schema_name') == 'workspace')
             uid = session['user_id']
             def metadata_ok(body):
                 tables = body.get('tables')
@@ -75,7 +75,7 @@ def run(base_url, accounts, revision):
                     # Dangling pre-existing tables can survive a 404 session record.
                     print(f'{actor}: private tables found; preserved for owner inspection', file=sys.stderr)
                     return False
-                if body.get('user_id') != uid or body.get('schema') != f'user_{uid}':
+                if body.get('user_id') != uid or body.get('schema') != 'workspace':
                     return False
                 return len(tables) == len(expected_names) and {table.get('name') for table in tables} == expected_names
             try:
@@ -89,7 +89,7 @@ def run(base_url, accounts, revision):
             created[actor] = tokens[actor]
             query(actor, 'private identity and role flags',
                 "SELECT current_schema(), current_user, rolsuper, rolcreatedb, rolcreaterole FROM pg_roles WHERE rolname = current_user",
-                [[f'user_{uid}', f'r_{uid}', False, False, False]])
+                [['workspace', f'stu_{uid}', False, False, False]])
             for dataset in datasets:
                 for table in dataset['tables']:
                     query(actor, f"shared {dataset['dataset_id']}.{table['name']} count/permissions",
