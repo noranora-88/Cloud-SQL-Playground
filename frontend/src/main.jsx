@@ -11,6 +11,7 @@ import Icon from './components/Icon.jsx'
 import AuthSession from './components/AuthSession.jsx'
 import QuietNav from './components/QuietNav.jsx'
 import ConfirmModal from './components/ConfirmModal.jsx'
+import RouteErrorBoundary from './components/RouteErrorBoundary.jsx'
 import './styles.css'
 
 const Editor = lazy(() => import('./pages/Editor.jsx'))
@@ -77,6 +78,7 @@ createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
       <RouteTitle />
+      <RouteErrorBoundary>
       <Suspense fallback={<p className="page" role="status">กำลังโหลด Editor…</p>}>
       <Routes>
         <Route path="/login" element={<Login />} />
@@ -88,6 +90,7 @@ createRoot(document.getElementById('root')).render(
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
       </Suspense>
+      </RouteErrorBoundary>
       <ConfirmModal />
     </BrowserRouter>
   </React.StrictMode>,
