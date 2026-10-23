@@ -8,6 +8,7 @@ import time
 
 import boto3
 from botocore.exceptions import ClientError
+from lambdas.shared import db
 from lambdas.shared.response import json_object
 
 logger = logging.getLogger(__name__)
@@ -116,7 +117,7 @@ def handle_share_create(event):
         "title": title,
         "description": description,
         "created_at": now,
-        "schema_source": f"user_{user_id}",
+        "schema_source": db.tenant_name(user_id),
     }
 
     try:

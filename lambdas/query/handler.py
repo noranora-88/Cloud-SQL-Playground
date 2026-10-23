@@ -359,7 +359,7 @@ def lambda_handler(event, context):
             "truncated": truncated,
             "rows_affected": rows_affected,
             "execution_time_ms": duration_ms,
-            "schema": f"user_{user_id}",
+            "schema": db.WORKSPACE_SCHEMA,
         }
 
         if explain_data is not None:
