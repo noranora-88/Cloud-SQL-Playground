@@ -7,6 +7,11 @@ export const mockEnabled = (env) => env.VITE_USE_MOCK === 'true' || (Boolean(env
 
 const BASE = (import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
 export const USE_MOCK = mockEnabled(import.meta.env)
+// The API Gateway answers within 29 s and a query is cut after 12 s (the Router itself after 15 s), so a request that has been
+// silent for longer than this is stuck. Creating a playground and loading data may take longer.
+const REQUEST_TIMEOUT_MS = 25000
+const SLOW_REQUEST_TIMEOUT_MS = 35000
+const SLOW_PATHS = ['/session', '/datasets/import', '/api/dataset/reset']
 const TOKEN_KEY = 'sqlpg_token'
 const listeners = new Set()
 const notifyAuth = () => listeners.forEach((listener) => listener())
@@ -86,6 +91,12 @@ export function displayError(e) {
   const original = (e && e.message) || ''
   if (!e || typeof e !== 'object') return String(e || '')
   let thai = ''
+  if (e.timeout) {
+    thai = e.path === '/api/query/execute'
+      ? 'คำสั่ง SQL ไม่ได้รับคำตอบจากเซิร์ฟเวอร์ภายในเวลาที่กำหนด ลองจำกัดแถวด้วย WHERE หรือ LIMIT แล้วรันใหม่'
+      : 'เซิร์ฟเวอร์ไม่ตอบกลับภายในเวลาที่กำหนด ลองอีกครั้งในอีกสักครู่'
+    return thai
+  }
   if (e.status === 408 || /statement timeout|SQLSTATE 57014|57014/i.test(original) || e.body?.error?.code === '57014') {
     thai = 'คำสั่ง SQL ใช้เวลานานเกิน 10 วินาทีจึงถูกยกเลิก ลองจำกัดแถวด้วย WHERE หรือ LIMIT แล้วรันใหม่'
   } else if (e.status === 0) {
@@ -107,19 +118,31 @@ async function request(method, path, body, retried = false) {
     if (!BASE) throw new Error('Set VITE_API_BASE when VITE_USE_MOCK=false')
     const headers = { 'content-type': 'application/json' }
     if (auth.token) headers.authorization = `Bearer ${auth.token}`
+    const controller = new AbortController()
+    const limit = SLOW_PATHS.includes(path) && method !== 'GET' ? SLOW_REQUEST_TIMEOUT_MS : REQUEST_TIMEOUT_MS
+    const timer = setTimeout(() => controller.abort(), limit)
     let res
     try {
       res = await fetch(BASE + path, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
       })
+      status = res.status
+      data = await res.json().catch(() => null)
     } catch (e) {
+      if (controller.signal.aborted) {
+        const timeout = new ApiError(0, { error: 'Request timed out' })
+        timeout.timeout = true
+        timeout.path = path
+        throw timeout
+      }
       if (e instanceof TypeError) throw new ApiError(0, { error: e.message || 'Failed to fetch' })
       throw e
+    } finally {
+      clearTimeout(timer)
     }
-    status = res.status
-    data = await res.json().catch(() => null)
   }
   // A lease conflict means the request did not run, so one retry is safe.
   if (status === 409 && data?.error?.code === 'SESSION_UNAVAILABLE' && !retried) {

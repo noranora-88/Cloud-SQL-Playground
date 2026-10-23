@@ -86,6 +86,7 @@ test('explicit renewal sends only the current Bearer token and no identity/body'
   await api.renewAuth()
   expect(fetch).toHaveBeenCalledWith('https://api.example.invalid/auth/renew', {
     method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer fixture-token' }, body: undefined,
+    signal: expect.any(AbortSignal),
   })
 })
 
@@ -134,4 +135,47 @@ test('a generic 5xx is explained in Thai; client errors keep their own text', as
   expect(displayError(await api.history().catch((err) => err))).toMatch(/^ระบบฝั่งเซิร์ฟเวอร์ขัดข้อง.*Internal error/)
   respond(400, { error: 'Bad SQL' })
   expect(displayError(await api.execute('x').catch((err) => err))).toBe('Bad SQL')
+})
+
+function hang() {
+  vi.stubGlobal('fetch', vi.fn((url, init) => new Promise((resolve, reject) => {
+    init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+  })))
+}
+
+test('a request that never answers is cut after 25 s with a Thai message for the query', async () => {
+  vi.useFakeTimers()
+  hang()
+  const pending = api.execute('SELECT 1').catch((e) => e)
+  await vi.advanceTimersByTimeAsync(24999)
+  expect(fetch.mock.calls[0][1].signal.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  const error = await pending
+  expect(error).toMatchObject({ status: 0, timeout: true, path: '/api/query/execute' })
+  expect(displayError(error)).toContain('คำสั่ง SQL ไม่ได้รับคำตอบ')
+  expect(auth.token).toBe('fixture-token')  // a stalled request is not an auth failure
+})
+
+test('other operations get a general Thai message and creating a playground waits longer', async () => {
+  vi.useFakeTimers()
+  hang()
+  const history = api.history().catch((e) => e)
+  await vi.advanceTimersByTimeAsync(25000)
+  expect(displayError(await history)).toContain('เซิร์ฟเวอร์ไม่ตอบกลับ')
+  const created = api.createSession().catch((e) => e)
+  await vi.advanceTimersByTimeAsync(34999)
+  expect(fetch.mock.calls[1][1].signal.aborted).toBe(false)
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await created).toMatchObject({ timeout: true, path: '/session' })
+})
+
+test('an answered request clears its timer and a network failure is still reported as offline', async () => {
+  vi.useFakeTimers()
+  respond(200, { ok: true })
+  await expect(api.history()).resolves.toEqual({ ok: true })
+  expect(vi.getTimerCount()).toBe(0)
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+  const error = await api.history().catch((e) => e)
+  expect(error).toMatchObject({ status: 0 })
+  expect(error.timeout).toBeUndefined()
 })
