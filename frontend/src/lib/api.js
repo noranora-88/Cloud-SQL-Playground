@@ -81,6 +81,8 @@ export class ApiError extends Error {
 }
 
 async function request(method, path, body, retried = false) {
+  // The token this request is sent with; a late rejection must not expire a newer one.
+  const sentToken = auth.token
   let status, data
   if (USE_MOCK) {
     ;({ status, data } = await mockRequest(method, path, body, auth.token))
@@ -104,7 +106,7 @@ async function request(method, path, body, retried = false) {
   // Gateway's generic Forbidden is an auth failure. A sandbox SQL 403 is not.
   const rejectedToken = status === 401 ||
     (status === 403 && data?.message === 'Forbidden' && !data?.error)
-  if (rejectedToken && path !== '/auth/login' && auth.token) {
+  if (rejectedToken && path !== '/auth/login' && sentToken && auth.token === sentToken) {
     auth.expire()
   }
   if (status >= 400) throw new ApiError(status, data)

@@ -99,3 +99,14 @@ test('auth timing accounts for server clock offset and clearing never removes SQ
   expect(auth.expiresAt).toBe(null)
   expect(values.get('sqlpg_draft_0123456789ab')).toBe('SELECT 1;')
 })
+
+test('a late 401 for an old token does not discard a renewed token', async () => {
+  let release
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise((resolve) => { release = () => resolve({ status: 401, json: async () => ({ message: 'Unauthorized' }) }) })))
+  const pending = api.history()
+  auth.set('renewed-token', '0123456789ab')
+  release()
+  await expect(pending).rejects.toMatchObject({ status: 401 })
+  expect(auth.token).toBe('renewed-token')
+  expect(values.has('sqlpg_auth_notice')).toBe(false)
+})
