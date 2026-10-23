@@ -82,8 +82,9 @@ Mock share links work only within the same browser origin/storage.
 
 The latest owner-reported environment in PR #30 is account `540712150684`, region
 `us-east-1`, API `https://68wnttcz0k.execute-api.us-east-1.amazonaws.com`,
-authorizer result cache TTL 0, idle 30 minutes, DRY_RUN=true and schedule DISABLED.
-These are reports, not independently verified AWS settings. Reconfirm them before
+authorizer result cache TTL 0, idle 30 minutes, DRY_RUN=true and schedule DISABLED
+(historical: the PR #30 report). Update 2026-10-23: 607space reports Cleanup ENABLED at
+`rate(5 minutes)`, `DRY_RUN=false`, `IDLE_MINUTES=30`. These are reports, not independently verified AWS settings. Reconfirm them before
 the live test window, especially if account-migration PR #29 proceeds.
 
 Slides and a backup demo clip were not made. Registration is not enabled. The

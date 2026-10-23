@@ -164,7 +164,7 @@ Router Lambda และ Cleanup Lambda ใช้ค่าเดียวกั�
 | เครื่องมือ | ตรวจอะไร | คำสั่ง |
 |---|---|---|
 | unit test | SQL ที่ `db.py` ส่ง ลำดับคำสั่ง และการ rollback (ไม่ต่อฐานข้อมูล) | `python -m unittest tests.test_db tests.test_setup_databases tests.test_isolation_probe tests.test_session` |
-| isolation probe | 20 ข้อกับ PostgreSQL จริง ดูหัวข้อถัดไป | `python -m lambdas.provisioning.isolation_probe --run` |
+| isolation probe | 21 ข้อกับ PostgreSQL จริง ดูหัวข้อถัดไป | `python -m lambdas.provisioning.isolation_probe --run` |
 | regression ในเครื่อง | อ่าน/เขียนผ่าน handler จริง, reset ตาราง 800 ตาราง, RETURNING 5,000 แถวใช้ memory ไม่เกิน 20 MB, timeout | `RUN_LOCAL_DB_REGRESSIONS=1 python -m unittest tests.test_db_local_regressions` |
 | ชุดข้อมูลและโจทย์ | import สามชุด, เฉลย 30 ข้อ, rollback, import พร้อมกัน, lock ค้าง (57 ข้อ) | `python -m database.check_datasets` |
 | ชุดตัวอย่างใช้ร่วม | อ่านได้ เขียนไม่ได้ ทั้งสองผู้ใช้ และซ่อนเวอร์ชันที่ไม่ตรง | `RUN_SHARED_SAMPLES_LOCAL=1 python -m unittest tests.test_shared_samples_local` |
@@ -207,7 +207,7 @@ Router Lambda และ Cleanup Lambda ใช้ค่าเดียวกั�
 
 ผลล่าสุด (22 ต.ค. 2026, PostgreSQL 16.15 ใน Docker, master ที่ไม่ใช่ superuser): ผ่าน 19 ข้อ, P11 และ P21 เป็น INFO
 (P21 ในเครื่อง: `postgres` และ `template1` เปิดอยู่ เพราะเจ้าของคือ superuser ของ container)
-ยังไม่ได้รันบน RDS หลังเปลี่ยนเป็น database ต่อผู้ใช้ (ผลบน RDS ของ 13 ต.ค. เป็นของโครง schema เดิม)
+ผลบน RDS ของ 13 ต.ค. เป็นของโครง schema เดิม ส่วนหลังเปลี่ยนเป็น database ต่อผู้ใช้ 607space รายงานว่ารันซ้ำบน RDS เมื่อ 23 ต.ค. หลัง deploy `e30f6d1`: ผ่าน 19 รายการ อีก 2 เป็น INFO (P11, P21) ทีมยังไม่ได้ตรวจเอง
 
 ## Schema `public` ใน database ของผู้ใช้
 

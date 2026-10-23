@@ -10,7 +10,7 @@ The reported team account is `540712150684`, `us-east-1`, API `https://68wnttcz0
 
 Use two owner-designated disposable seeded accounts; student1/student2 are examples, not permission to reset someone else's playground. Confirm no existing session before a destructive lifecycle run. Record evidence in this file's daily notes, with links to sanitized artifacts and the detailed case record in the test plan.
 
-PRs #17/#18/#20 are merged and the login contract is email/password → token/role/user_id/expires_at. Person 1 reports 22/22 API checks and later manual/scheduled cleanup in Issue #21. These historical results do not fill the daily columns. Current frontend, cache settings, DRY_RUN, and schedule remain unconfirmed. PR #23 registration is parked.
+PRs #17/#18/#20 are merged and the login contract is email/password → token/role/user_id/expires_at. Person 1 reports 22/22 API checks and later manual/scheduled cleanup in Issue #21. These historical results do not fill the daily columns. As of 2026-10-02 the current frontend, cache settings, DRY_RUN, and schedule were unconfirmed. Update 2026-10-23: 607space reports the frontend deployed on S3 and Cleanup ENABLED at `rate(5 minutes)`, `DRY_RUN=false`, `IDLE_MINUTES=30` (not verified by the team); verify cache settings separately. The daily results below are unchanged. PR #23 registration is parked.
 
 ## Daily demo flow
 

@@ -6,7 +6,7 @@ This guide describes how to replicate and provision the complete **Cloud SQL Pla
 
 ## 1. System Architecture
 
-The automated setup provisions a private, secure multi-tenant environment using standard **Amazon RDS PostgreSQL (db.t3.micro)** (not Aurora, staying within Learner Lab budget and quota limits):
+The automated setup provisions a private, secure multi-tenant environment using standard **Amazon RDS PostgreSQL (db.t3.micro)** (not Aurora, chosen to fit Learner Lab quota limits; the Learner Lab budget is $50 for the entire term and the team's estimated $47–$51 is close to that line):
 
 ```mermaid
 flowchart TD

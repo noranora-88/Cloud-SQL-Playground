@@ -40,7 +40,7 @@ export default function HowItWorks() {
             </div>
             <h3>สร้าง Playground ส่วนตัว</h3>
             <p className="bento-card-desc">
-              กดสร้าง Playground เพื่อรับ Schema ส่วนตัวบน AWS RDS PostgreSQL ทันที แยกสิทธิ์ด้วย Database Role เฉพาะผู้ใช้ ไม่ปะปนกับผู้อื่น พร้อมระบบนับเวลาถอยหลัง (Idle Timeout 30 นาทีเมื่อไม่มีคำสั่งใหม่ และ Token เข้าสู่ระบบอายุ 2 ชั่วโมง)
+              กดสร้าง Playground เพื่อรับ database และ role ส่วนตัวชื่อ {'stu_<uid>'} บน AWS RDS PostgreSQL ทันที โดยทำงานใน schema workspace ไม่ปะปนกับผู้อื่น พร้อมระบบนับเวลาถอยหลัง (Idle Timeout 30 นาทีเมื่อไม่มีคำสั่งใหม่ และ Token เข้าสู่ระบบอายุ 2 ชั่วโมง)
             </p>
             <div className="mini-preview">
               <div className="mini-preview-row">

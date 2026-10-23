@@ -4,7 +4,7 @@
 
 # Cloud SQL Playground
 
-พื้นที่ทดลอง SQL แบบแยก schema รายผู้ใช้ บน PostgreSQL และบริการ AWS แบบ serverless
+พื้นที่ทดลอง SQL แบบแยก database และ role รายผู้ใช้ (`stu_<uid>`) บน PostgreSQL และบริการ AWS แบบ serverless
 
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
@@ -14,7 +14,9 @@
 
 </div>
 
-> **สถานะ 14 ตุลาคม 2026:** โค้ด backend, frontend, ชุดทดสอบ และสไลด์นำเสนออยู่บน `main` แล้ว unit test ฝั่ง backend 238 ข้อผ่านในเครื่อง (รัน 14 ต.ค.) ผลบน AWS เป็นผลที่ Person 1 รายงานเมื่อ 13 ต.ค.: ทดสอบ API ครบวงจรผ่าน 22 ขั้น, security แบบ live ผ่าน 15 ข้อ (อีก 2 ข้อยังไม่ได้รัน) และชุดตรวจ isolation บน RDS ผ่าน 17 ข้อ กับอีก 1 ข้อที่เป็นข้อมูลประกอบ Router ที่ deploy อยู่ยังไม่มีการแก้ของ PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) และยังไม่มีชุดข้อมูลสามชุดกับโจทย์ฝึกของ [PR #52](https://github.com/dewdew978/Cloud-AWS/pull/52) หน้าเว็บยังไม่เคย deploy และยังไม่เคยทดสอบกับ API จริง
+> **อัปเดต 23 ตุลาคม 2026 (607space รายงาน ทีมยังไม่ได้ตรวจกับ AWS เอง):** deploy Router และ Cleanup จาก commit `e30f6d1` แล้ว `setup_databases` ตอบ `still_open = []` ชุดตรวจ isolation 21 รายการบน RDS ผ่าน 19 อีก 2 รายการ (P11, P21) เป็นข้อมูลประกอบ มีชุดข้อมูล `school`, `shop`, `company` บน AWS Cleanup เป็น `ENABLED` `rate(5 minutes)` `DRY_RUN=false` `IDLE_MINUTES=30` และหน้าเว็บ deploy บน S3 ชี้ API Gateway จริง ส่วนหน้าเว็บตรวจด้วยการเรียก API โดยตรงและตรวจ bundle เท่านั้น ยังไม่เคยยืนยัน flow ในเบราว์เซอร์จริง RDS เป็น Single-AZ และถูกหยุดไว้หลังทดสอบ
+>
+> **สถานะ 14 ตุลาคม 2026 (ข้อความเดิม ก่อนรอบ deploy 23 ต.ค. ดูอัปเดตข้างบน):** โค้ด backend, frontend, ชุดทดสอบ และสไลด์นำเสนออยู่บน `main` แล้ว unit test ฝั่ง backend 238 ข้อผ่านในเครื่อง (รัน 14 ต.ค.) ผลบน AWS เป็นผลที่ Person 1 รายงานเมื่อ 13 ต.ค.: ทดสอบ API ครบวงจรผ่าน 22 ขั้น, security แบบ live ผ่าน 15 ข้อ (อีก 2 ข้อยังไม่ได้รัน) และชุดตรวจ isolation บน RDS ผ่าน 17 ข้อ กับอีก 1 ข้อที่เป็นข้อมูลประกอบ Router ที่ deploy อยู่ยังไม่มีการแก้ของ PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) และยังไม่มีชุดข้อมูลสามชุดกับโจทย์ฝึกของ [PR #52](https://github.com/dewdew978/Cloud-AWS/pull/52) หน้าเว็บยังไม่เคย deploy และยังไม่เคยทดสอบกับ API จริง
 
 ## โปรเจกต์นี้ทำอะไร
 
@@ -22,7 +24,7 @@
 - นำเข้าชุดข้อมูลตัวอย่างสามชุด (`school`, `shop`, `company` รวม 14 ตาราง) แล้วรัน SQL ผ่านหน้าเว็บที่ใช้ Monaco editor ดูประวัติ query, ER diagram และสร้างลิงก์แชร์ได้ หน้าเว็บมีโจทย์ฝึก SQL 30 ข้อพร้อมคำใบ้และเฉลย (ระบบไม่ตรวจคำตอบ) ยังอัปโหลด CSV ของตัวเองไม่ได้: API มีแค่ `POST /upload-url` ที่ออก presigned URL ยังไม่มีโค้ดที่นำไฟล์ที่อัปโหลดเข้าฐานข้อมูล และหน้าเว็บไม่มีปุ่มอัปโหลด
 - จำกัดผู้ใช้ที่ระดับฐานข้อมูล: role ละ 3 การเชื่อมต่อ, `statement_timeout` 10 วินาที, รับ SQL ครั้งละหนึ่งคำสั่ง และบล็อกคำสั่งอันตราย
 - เก็บรหัสผ่านฐานข้อมูลใน AWS Secrets Manager และสถานะ Playground ใน DynamoDB
-- Cleanup Lambda ที่ EventBridge เรียกทุก 5 นาที ลบ Playground ที่ไม่มีการใช้งานเกิน 30 นาที (ในบัญชี AWS ปัจจุบัน schedule ยังปิดอยู่ ดูตารางสถานะ)
+- Cleanup Lambda ที่ EventBridge เรียกทุก 5 นาที ลบ Playground ที่ไม่มีการใช้งานเกิน 30 นาที (607space รายงานเมื่อ 23 ต.ค. ว่า schedule เปิดอยู่ ทีมยังไม่ได้ตรวจเอง ดูตารางสถานะ)
 
 ## ภาพรวมระบบ
 
@@ -50,13 +52,13 @@ API Gateway ส่งทุก route ไปที่ Router Lambda ตัวเ�
 | ส่วน | หลักฐานปัจจุบัน | สิ่งที่ยังไม่ได้ยืนยัน |
 |---|---|---|
 | Unit test ฝั่ง backend | 238 ข้อผ่าน (รัน 14 ต.ค. 2026 ด้วยคำสั่งใน [รันชุดทดสอบ](#รันชุดทดสอบ)) | ใช้ mock ของ AWS และฐานข้อมูล ไม่ได้แตะบริการจริง |
-| ชุดข้อมูลและโจทย์ | 3 ชุด 14 ตาราง 3,685 แถว โจทย์ 30 ข้อ การนำเข้าและเฉลยทุกข้อรันผ่านบน PostgreSQL 16 ในเครื่องด้วย `database/check_datasets.py` (57 รายการผ่าน รัน 14 ต.ค. 2026 ดู [database/README.md](database/README.md)) | ยังไม่ได้ deploy ([PR #52](https://github.com/dewdew978/Cloud-AWS/pull/52)) และยังไม่ได้วัดเวลานำเข้าบน RDS ผ่าน Router Lambda |
-| ฐานข้อมูลและการแยกผู้ใช้ | เปลี่ยนเป็น database ต่อผู้ใช้ (22 ต.ค.) เพื่อปิดการเห็นชื่อตารางและ definition ของคนอื่นผ่าน catalog ชุดตรวจ isolation 20 รายการรันซ้ำได้ ผ่าน 19 รายการและ P11 เป็นข้อมูลประกอบบน PostgreSQL 16 ในเครื่องด้วย master ที่ไม่ใช่ superuser ([database/README.md](database/README.md)) | ยังไม่ได้ deploy และยังไม่ได้รัน probe บน RDS หลังเปลี่ยนโครง ต้องรัน `lambdas.provisioning.setup_databases` บน RDS ก่อน |
+| ชุดข้อมูลและโจทย์ | 3 ชุด 14 ตาราง 3,685 แถว โจทย์ 30 ข้อ การนำเข้าและเฉลยทุกข้อรันผ่านบน PostgreSQL 16 ในเครื่องด้วย `database/check_datasets.py` (57 รายการผ่าน รัน 14 ต.ค. 2026 ดู [database/README.md](database/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่าบน AWS มี `school`, `shop`, `company` แล้ว (ทีมยังไม่ได้ตรวจเอง) ยังไม่ได้วัดเวลานำเข้าบน RDS ผ่าน Router Lambda |
+| ฐานข้อมูลและการแยกผู้ใช้ | เปลี่ยนเป็น database ต่อผู้ใช้ (22 ต.ค.) เพื่อปิดการเห็นชื่อตารางและ definition ของคนอื่นผ่าน catalog ชุดตรวจ isolation 21 รายการรันซ้ำได้ ผ่าน 19 รายการ ส่วน P11 และ P21 เป็นข้อมูลประกอบบน PostgreSQL 16 ในเครื่องด้วย master ที่ไม่ใช่ superuser ([database/README.md](database/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่ารัน `lambdas.provisioning.setup_databases` (`still_open = []`) และรัน probe ซ้ำบน RDS หลัง deploy `e30f6d1` ผ่าน 19 รายการ อีก 2 เป็น INFO ทีมยังไม่ได้ตรวจเอง |
 | Login และ Authorizer | Security cases 8/8 จากการเรียก Lambda โดยตรง ([docs/security-test-results.md](docs/security-test-results.md)) | [`tests/run_live_security.py`](docs/live-security.md) ผ่าน API Gateway: Person 1 รายงานว่าผ่าน 15 ข้อ ไม่ผ่าน 0 ข้อ ([ผล 13 ต.ค.](https://github.com/dewdew978/Cloud-AWS/pull/38#issuecomment-6141428583)) ยังไม่ได้รัน 2 ข้อ: SEC-03 (token หมดอายุ) และ DM-06 กับข้อใหม่ Q-04 |
-| API ครบวงจรบน AWS | Person 1 รายงานว่า `tests/run_live_e2e.py` ผ่าน 22 ขั้น รอบล่าสุด 13 ต.ค. หลัง redeploy Router ([docs/e2e-live-test-results.md](docs/e2e-live-test-results.md)) | ทีมยังไม่ได้รันซ้ำเอง และเป็นผลก่อนการแก้ใน PR #45, PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) |
-| การจำกัด SQL ของผู้ใช้ | [PR #36](https://github.com/dewdew978/Cloud-AWS/pull/36) จำกัดครั้งละหนึ่งคำสั่งและตั้ง timeout ใหม่ทุก connection Person 1 รายงานว่ากรณี live Q-01 ถึง Q-03 ผ่านบน Router ที่ deploy 13 ต.ค. [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) ปิดช่องที่โค้ดของผู้ใช้ปิด timeout ระหว่างวางแผนคำสั่ง และทดสอบกับ PostgreSQL 16 ในเครื่องแล้ว | การแก้ใน [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) ยังไม่ได้ deploy |
-| Auto-cleanup | โค้ด, เทมเพลต CloudFormation และ unit test อยู่บน `main` ([docs/person5-ops-runbook.md](docs/person5-ops-runbook.md)) | Person 1 รายงาน 13 ต.ค. ว่า rule `sqlpg-cleanup-every-5min` เป็น `DISABLED` และ `DRY_RUN=true` ([รายงาน](https://github.com/dewdew978/Cloud-AWS/pull/38#issuecomment-6141428583)) บน AWS จึงยังไม่มีการลบอัตโนมัติ และยังไม่เคยทดสอบการลบตามเวลากับผู้ใช้จริง |
-| Frontend | ทำงานกับ mock ในเครื่อง มี unit test และ browser test ([frontend/README.md](frontend/README.md)) | ยังไม่ได้ทดสอบกับ API จริง และยังไม่ได้ยืนยันการ deploy |
+| API ครบวงจรบน AWS | Person 1 รายงานว่า `tests/run_live_e2e.py` ผ่าน 22 ขั้น รอบล่าสุด 13 ต.ค. หลัง redeploy Router ([docs/e2e-live-test-results.md](docs/e2e-live-test-results.md)) | ทีมยังไม่ได้รันซ้ำเอง และเป็นผลก่อนการแก้ใน PR #45, PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) (607space รายงานว่าเรียก API โดยตรงซ้ำหลัง deploy เมื่อ 23 ต.ค. ดูอัปเดตด้านบน) |
+| การจำกัด SQL ของผู้ใช้ | [PR #36](https://github.com/dewdew978/Cloud-AWS/pull/36) จำกัดครั้งละหนึ่งคำสั่งและตั้ง timeout ใหม่ทุก connection Person 1 รายงานว่ากรณี live Q-01 ถึง Q-03 ผ่านบน Router ที่ deploy 13 ต.ค. [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) ปิดช่องที่โค้ดของผู้ใช้ปิด timeout ระหว่างวางแผนคำสั่ง และทดสอบกับ PostgreSQL 16 ในเครื่องแล้ว | 607space รายงานเมื่อ 23 ต.ค. ว่า deploy Router รุ่นใหม่แล้ว และทดสอบ timeout ได้ HTTP 408 / SQLSTATE 57014 ทีมยังไม่ได้รันซ้ำเอง |
+| Auto-cleanup | โค้ด, เทมเพลต CloudFormation และ unit test อยู่บน `main` ([docs/person5-ops-runbook.md](docs/person5-ops-runbook.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่า rule `sqlpg-cleanup-every-5min` เป็น `ENABLED` `rate(5 minutes)` และ `DRY_RUN=false` `IDLE_MINUTES=30` ทั้ง Router และ Cleanup ทีมยังไม่ได้ตรวจเอง ผลลบตาม schedule เมื่อ 22 ต.ค. อยู่ใน [INFRA_INTEGRATION_REPORT.md](INFRA_INTEGRATION_REPORT.md) หัวข้อ 10 (รายงานก่อนหน้า 13 ต.ค. ว่า `DISABLED` และ `DRY_RUN=true` เป็นค่าเดิมที่ถูกแทนที่แล้ว) ยังไม่ได้ทดสอบการหมดอายุตามเวลาผ่านเบราว์เซอร์ด้วยผู้ใช้จริง |
+| Frontend | ทำงานกับ mock ในเครื่อง มี unit test และ browser test ([frontend/README.md](frontend/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่า deploy บน S3 (`sqlpg-web-2026`) และชี้ API Gateway จริงแล้ว (ทีมยังไม่ได้ตรวจเอง) ตรวจด้วยการเรียก API โดยตรงและตรวจ bundle ยังไม่ได้ยืนยัน flow ในเบราว์เซอร์จริง |
 | ต้นทุน | ประมาณการรายเดือนสำหรับ 50 และ 100 คน ([docs/person5-event-driven-cost.md](docs/person5-event-driven-cost.md)) | เป็นประมาณการ ไม่ใช่ใบแจ้งหนี้ |
 
 การทดสอบบน AWS ทำได้เฉพาะช่วงที่ Learner Lab เปิด หลักฐานการรวมระบบรอบแรกอยู่ใน [INFRA_INTEGRATION_REPORT.md](INFRA_INTEGRATION_REPORT.md)
