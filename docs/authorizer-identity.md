@@ -52,15 +52,15 @@ API Gateway HTTP API (Lambda authorizer แบบ simple response) ส่งต�
 - ห้ามอ่านจาก query string, header `x-user-id`, body หรือ field อื่นของ event
 - Authorizer อ่านเฉพาะ header `Authorization` และไม่ใช้ `x-user-id`
   (`docs/security-test-results.md` มีเทสต์ปลอม `x-user-id` ด้วย token ที่ถูกต้อง ได้ `user_id` ของเจ้าของ token กลับมา)
-- Provisioning ควรเรียก `db.validate_user_id(user_id)` ก่อนสร้าง schema/role ทุกครั้ง
+- Provisioning เรียก `db.validate_user_id(user_id)` ก่อนสร้าง database/role ทุกครั้ง (ผ่าน `db.tenant_name`)
 
-> **สถานะบน `main` (หลัง PR #17 merge, `36e481a`):** helper `get_authenticated_user_id(event)` ใน
-> `lambdas/shared/auth.py` อยู่บน `main` แล้ว และ `lambdas/session/handler.py` เรียกใช้ ส่วน router `app.py`
-> เรียก `lambdas/session/lambda_function.py` ซึ่งมีฟังก์ชัน `extract_user_id()` ของตัวเอง อ่านจาก
-> `requestContext.authorizer.lambda.user_id` ก่อน และถอด `Authorization: Bearer` เองเป็นทางสำรอง
-> (ใช้กับ `POST /upload-url` ที่ไม่มี Authorizer บน Gateway ดู `docs/api.md` ใน PR #20)
-> `lambdas/provisioning/app.py` ยังรับ `user_id` เป็นพารามิเตอร์ของ `handle_playground_action(user_id, method)`
-> จึงยังไม่มี handler ใน `provisioning/app.py` ที่ดึง `user_id` จาก event เอง
+> **สถานะตามโค้ดปัจจุบัน:** router `app.py` เรียก `get_authenticated_user_id(event)` จาก
+> `lambdas/shared/auth.py` ก่อนส่ง request ต่อ แล้วส่ง `/session` ให้ `lambdas/session/lambda_function.py`
+> ซึ่งมีฟังก์ชัน `extract_user_id()` ของตัวเอง อ่านจาก `requestContext.authorizer.lambda.user_id` ก่อน
+> และถอด `Authorization: Bearer` เองเป็นทางสำรอง (ใช้กับ `POST /upload-url` ที่ไม่มี Authorizer บน Gateway
+> ดู `docs/api.md`) ไฟล์ `lambdas/session/handler.py` เดิมไม่มีใครเรียกใช้ จึงลบออกแล้ว
+> `lambdas/provisioning/app.py` ใช้เฉพาะ Lambda ทดสอบ `lab/provisioning_lab.py` และรับ `user_id`
+> เป็นพารามิเตอร์ของ `handle_playground_action(user_id, method)` ไม่ได้ดึงจาก event เอง
 
 ## 4. กรณีไม่มี token หรือ token ไม่ถูกต้อง
 
