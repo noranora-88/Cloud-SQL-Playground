@@ -4,7 +4,7 @@
 
 ## ระบบอ้างอิงและสถานะหลักฐาน
 
-รายงานนี้อ้างโค้ดและรายงาน Infra ใน PR #17: API Gateway **HTTP API**, Router Lambda `test-infra-lambda`, RDS PostgreSQL `db.t3.micro`, S3, DynamoDB และ Secrets Manager ใน `us-east-1` ไม่ใช้สมมติฐาน Aurora Serverless v2, Cognito หรือ Lambda 5 ตัวจากแผน Notion เดิม ส่วน Auto-Cleanup และ dashboard เป็นงานใหม่ที่เตรียมไว้ใน branch `person-5` ข้อความนี้เป็นสถานะ ณ วันที่จัดทำ (1 ต.ค.) ต่อมา 607space รายงานเมื่อ 23 ต.ค. ว่า Auto-Cleanup deploy และเปิดแล้ว (`ENABLED`, `rate(5 minutes)`, `DRY_RUN=false`, `IDLE_MINUTES=30`) ทีมยังไม่ได้ตรวจกับ AWS เอง ส่วน dashboard ยังไม่มีรายงานว่า deploy
+รายงานนี้อ้างโค้ดและรายงาน Infra ใน PR #17: API Gateway **HTTP API**, Router Lambda `test-infra-lambda`, RDS PostgreSQL `db.t3.micro`, S3, DynamoDB และ Secrets Manager ใน `us-east-1` ไม่ใช้สมมติฐาน Aurora Serverless v2, Cognito หรือ Lambda 5 ตัวจากแผน Notion เดิม ส่วน Auto-Cleanup และ dashboard เป็นงานใหม่ที่เตรียมไว้ใน branch `person-5` ข้อความนี้เป็นสถานะ ณ วันที่จัดทำ (1 ต.ค.) ต่อมา 607space รายงานเมื่อ 23 ต.ค. ว่า Auto-Cleanup deploy และเปิดแล้ว (`ENABLED`, `rate(5 minutes)`, `DRY_RUN=false`, `IDLE_MINUTES=30`) ทีมยังไม่ได้ตรวจกับ AWS เอง และยังไม่ได้ยืนยันเองว่ามี scheduled invocation จริง
 
 Notion ของทีมมีทั้งแผนเดิมและรายละเอียดที่ขีดฆ่า จึงใช้ยืนยันความต้องการ idle 30 นาทีและรูปแบบงานเท่านั้น ไม่ใช้เป็นหลักฐานว่าบริการทุกตัว deploy แล้ว รายงานแสดงทั้ง 50 คนตาม Notion และ 100 คนตามโจทย์ Person 5 โดยไม่เพิ่ม Bedrock/Grading เข้า estimate ของระบบปัจจุบัน
 

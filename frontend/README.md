@@ -77,9 +77,9 @@ workspace/history/draft เก็บใน sessionStorage แยกบัญช�
   (รอบ automated ตรวจ CSV bytes/BOM/ชื่อไฟล์และเริ่ม download แล้ว แต่การเขียนไฟล์
   ใน Windows headless ยังไม่ยืนยัน)
 - ต่อ API จริงและทดสอบ login/CORS, JWT, isolation ตามแผน per3 ใน `docs/`
-- 607space รายงานเมื่อ 23 ต.ค. ว่า deploy หน้าเว็บบน S3 (`sqlpg-web-2026`) แล้ว ตรวจด้วยการเรียก API โดยตรงและตรวจ bundle ยังเหลือยืนยันสถานะ CloudFront (ถ้าใช้) และทดสอบ flow ในเบราว์เซอร์จริงร่วมกับ per1
+- 607space รายงานเมื่อ 23 ต.ค. ว่า deploy หน้าเว็บบน S3 (`sqlpg-web-2026`) แล้ว (ทีมยังไม่ได้ตรวจเอง) ตรวจด้วยการเรียก API โดยตรงและตรวจ bundle ยังเหลือยืนยันสถานะ CloudFront (ถ้าใช้) และทดสอบ flow ในเบราว์เซอร์จริงร่วมกับ per1
 - natural idle expiry ต้องให้ per1 จัดช่วงทดสอบ เพราะต้องรอ idle 30 นาทีจริง
-  (607space รายงานเมื่อ 23 ต.ค. ว่า Cleanup เป็น `ENABLED` `rate(5 minutes)` `DRY_RUN=false` `IDLE_MINUTES=30`)
+  (607space รายงานเมื่อ 23 ต.ค. ว่า Cleanup เป็น `ENABLED` `rate(5 minutes)` `DRY_RUN=false` `IDLE_MINUTES=30` ทีมยังไม่ได้ตรวจเอง)
 - หน้าสมัครสมาชิกซ่อนไว้ตามที่พัก PR #23 หากเปิดงานนี้ภายหลังและ deploy route แล้วจึงตั้ง `VITE_ENABLE_REGISTER=true` (ถ้า route ยังไม่มี หน้า Login จะแจ้งเมื่อได้ 404)
 - สไลด์และคลิปสำรองอยู่นอกงานรอบนี้ ทีมต้องจัดผู้รับผิดชอบต่อ
 

@@ -24,7 +24,7 @@
 - นำเข้าชุดข้อมูลตัวอย่างสามชุด (`school`, `shop`, `company` รวม 14 ตาราง) แล้วรัน SQL ผ่านหน้าเว็บที่ใช้ Monaco editor ดูประวัติ query, ER diagram และสร้างลิงก์แชร์ได้ หน้าเว็บมีโจทย์ฝึก SQL 30 ข้อพร้อมคำใบ้และเฉลย (ระบบไม่ตรวจคำตอบ) ยังอัปโหลด CSV ของตัวเองไม่ได้: API มีแค่ `POST /upload-url` ที่ออก presigned URL ยังไม่มีโค้ดที่นำไฟล์ที่อัปโหลดเข้าฐานข้อมูล และหน้าเว็บไม่มีปุ่มอัปโหลด
 - จำกัดผู้ใช้ที่ระดับฐานข้อมูล: role ละ 3 การเชื่อมต่อ, `statement_timeout` 10 วินาที, รับ SQL ครั้งละหนึ่งคำสั่ง และบล็อกคำสั่งอันตราย
 - เก็บรหัสผ่านฐานข้อมูลใน AWS Secrets Manager และสถานะ Playground ใน DynamoDB
-- Cleanup Lambda ที่ EventBridge เรียกทุก 5 นาที ลบ Playground ที่ไม่มีการใช้งานเกิน 30 นาที (607space รายงานเมื่อ 23 ต.ค. ว่า schedule เปิดอยู่ ดูตารางสถานะ)
+- Cleanup Lambda ที่ EventBridge เรียกทุก 5 นาที ลบ Playground ที่ไม่มีการใช้งานเกิน 30 นาที (607space รายงานเมื่อ 23 ต.ค. ว่า schedule เปิดอยู่ ทีมยังไม่ได้ตรวจเอง ดูตารางสถานะ)
 
 ## ภาพรวมระบบ
 
@@ -58,7 +58,7 @@ API Gateway ส่งทุก route ไปที่ Router Lambda ตัวเ�
 | API ครบวงจรบน AWS | Person 1 รายงานว่า `tests/run_live_e2e.py` ผ่าน 22 ขั้น รอบล่าสุด 13 ต.ค. หลัง redeploy Router ([docs/e2e-live-test-results.md](docs/e2e-live-test-results.md)) | ทีมยังไม่ได้รันซ้ำเอง และเป็นผลก่อนการแก้ใน PR #45, PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) (607space รายงานว่าเรียก API โดยตรงซ้ำหลัง deploy เมื่อ 23 ต.ค. ดูอัปเดตด้านบน) |
 | การจำกัด SQL ของผู้ใช้ | [PR #36](https://github.com/dewdew978/Cloud-AWS/pull/36) จำกัดครั้งละหนึ่งคำสั่งและตั้ง timeout ใหม่ทุก connection Person 1 รายงานว่ากรณี live Q-01 ถึง Q-03 ผ่านบน Router ที่ deploy 13 ต.ค. [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) ปิดช่องที่โค้ดของผู้ใช้ปิด timeout ระหว่างวางแผนคำสั่ง และทดสอบกับ PostgreSQL 16 ในเครื่องแล้ว | 607space รายงานเมื่อ 23 ต.ค. ว่า deploy Router รุ่นใหม่แล้ว และทดสอบ timeout ได้ HTTP 408 / SQLSTATE 57014 ทีมยังไม่ได้รันซ้ำเอง |
 | Auto-cleanup | โค้ด, เทมเพลต CloudFormation และ unit test อยู่บน `main` ([docs/person5-ops-runbook.md](docs/person5-ops-runbook.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่า rule `sqlpg-cleanup-every-5min` เป็น `ENABLED` `rate(5 minutes)` และ `DRY_RUN=false` `IDLE_MINUTES=30` ทั้ง Router และ Cleanup ทีมยังไม่ได้ตรวจเอง ผลลบตาม schedule เมื่อ 22 ต.ค. อยู่ใน [INFRA_INTEGRATION_REPORT.md](INFRA_INTEGRATION_REPORT.md) หัวข้อ 10 (รายงานก่อนหน้า 13 ต.ค. ว่า `DISABLED` และ `DRY_RUN=true` เป็นค่าเดิมที่ถูกแทนที่แล้ว) ยังไม่ได้ทดสอบการหมดอายุตามเวลาผ่านเบราว์เซอร์ด้วยผู้ใช้จริง |
-| Frontend | ทำงานกับ mock ในเครื่อง มี unit test และ browser test ([frontend/README.md](frontend/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่า deploy บน S3 (`sqlpg-web-2026`) และชี้ API Gateway จริงแล้ว ตรวจด้วยการเรียก API โดยตรงและตรวจ bundle ยังไม่ได้ยืนยัน flow ในเบราว์เซอร์จริง |
+| Frontend | ทำงานกับ mock ในเครื่อง มี unit test และ browser test ([frontend/README.md](frontend/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่า deploy บน S3 (`sqlpg-web-2026`) และชี้ API Gateway จริงแล้ว (ทีมยังไม่ได้ตรวจเอง) ตรวจด้วยการเรียก API โดยตรงและตรวจ bundle ยังไม่ได้ยืนยัน flow ในเบราว์เซอร์จริง |
 | ต้นทุน | ประมาณการรายเดือนสำหรับ 50 และ 100 คน ([docs/person5-event-driven-cost.md](docs/person5-event-driven-cost.md)) | เป็นประมาณการ ไม่ใช่ใบแจ้งหนี้ |
 
 การทดสอบบน AWS ทำได้เฉพาะช่วงที่ Learner Lab เปิด หลักฐานการรวมระบบรอบแรกอยู่ใน [INFRA_INTEGRATION_REPORT.md](INFRA_INTEGRATION_REPORT.md)
