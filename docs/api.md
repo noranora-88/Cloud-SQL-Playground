@@ -66,6 +66,7 @@ Router's CloudWatch log under that ID.
 |---|---|---|---|
 | `GET /health` | none | `app.py` | Liveness check |
 | `POST /auth/login` | none | `lambdas.login.app.handler` | Verify credentials, issue JWT |
+| `POST /auth/renew` | JWT | same | Explicit continuation with a still-valid token: returns a replacement during its final five minutes (earlier calls return the same token), up to the 24-hour session cap |
 | `POST /session` | JWT | `lambdas.session.lambda_function` | Create the caller's playground (its own database and role) |
 | `GET /session` | JWT | same | Get playground status |
 | `DELETE /session` | JWT | same | Delete playground |
