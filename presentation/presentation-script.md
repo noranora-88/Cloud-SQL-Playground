@@ -74,11 +74,15 @@
 
 ## 5. แนวคิด Cloud · 2:55 – 3:35 (40 วินาที) · ผู้พูด: ____
 
-> ระบบนี้ใช้แนวคิดของวิชาจริงสองเรื่องครับ
->
-> เรื่องแรกคือ On-demand provisioning ทรัพยากรถูกสร้างเมื่อผู้ใช้กดสร้าง และถูกลบเมื่อเลิกใช้ คำขอ POST /session สร้าง database และ role ใหม่ให้คนนั้น ส่วน Lambda จ่ายตามจำนวนคำขอ ไม่มีเซิร์ฟเวอร์ให้ดูแล
->
-> เรื่องที่สองคือ Event-driven ระบบเก็บกวาดตัวเองตามเวลา EventBridge ตั้งไว้ที่ rate 5 นาที เรียก Cleanup Lambda โดยไม่ต้องมีใครสั่ง
+> ระบบนี้ใช้แนวคิดของวิชาสองเรื่องครับ เรื่องแรกคือ On-demand สร้างตอนกดสร้าง ลบตอนเลิกใช้
+
+### [ร่างสำรองของช่อง P5-5: Noraseth แทนที่ได้] · Cleanup (ลบ playground ที่ว่าง)
+
+ร่างนี้เขียนไว้เผื่อสไลด์/บทพูดช่อง P5-5 ของ Noraseth ยังไม่มา ถ้าได้ของเขาแล้วให้แทนที่ย่อหน้าด้านล่างทั้งหมด ใช้เวลาในหน้า 5 เท่าเดิม (ไม่เพิ่มเวลารวม)
+
+> เรื่องที่สองคือ Event-driven EventBridge เรียก Cleanup Lambda ทุก 5 นาที สแกน DynamoDB หา playground ที่ว่างเกิน 30 นาที เปลี่ยน ACTIVE เป็น DELETING แบบมีเงื่อนไข แล้วลบ database กับ role stu_ ตามด้วย uid, secret และ metadata มีสวิตช์ DRY_RUN และ alarm ตอน Cleanup error บน AWS 607space รายงานว่าเปิดอยู่ แต่ทีมยังไม่เคยเห็นการลบ playground ที่ว่างจริงครับ
+
+**ระวัง (ร่างสำรอง):** แยกตามที่มา: จากโค้ด `lambdas/cleanup/app.py` และ `infra/person5-ops.yaml` คือกลไกทั้งหมด (rate 5 นาที, สแกน, conditional update, ลบ database/role/secret/metadata, DRY_RUN, alarm Errors >= 1 ใน 5 นาที ยังไม่มี SNS/email) ส่วนที่ 607space รายงาน 23 ต.ค. คือ rule `sqlpg-cleanup-every-5min` ENABLED `rate(5 minutes)`, `DRY_RUN=false`, `IDLE_MINUTES=30` ทั้ง Router และ Cleanup ทีมยังไม่ได้ตรวจกับ AWS เอง และยังไม่ได้สังเกตเห็นการลบจริงของ playground ที่ว่าง การหมดอายุของเบราว์เซอร์เมื่อว่างยังไม่ได้ทดสอบ ห้ามพูดว่า "ทดสอบแล้ว" หรือ "ลบได้จริงบน AWS"
 
 **คิว:** ไปหน้า 6
 
