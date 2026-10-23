@@ -16,6 +16,8 @@ async function start(page) {
   const button = page.getByRole('button', { name: 'นำเข้า', exact: true })
   await expect(button).toBeEnabled(); await button.click()
   await expect(page.getByRole('img', { name: /ER diagram/ })).toBeVisible()
+  // The ER diagram already shows shared sample tables before the import, so wait for the import itself.
+  await expect(page.locator('#dataset-current')).toHaveText('ตารางส่วนตัวครบชุด: School')
 }
 const workspace = page => page.evaluate(() => JSON.parse(sessionStorage.getItem('sqlpg_mock_workspaces_v2'))['0123456789ab'])
 

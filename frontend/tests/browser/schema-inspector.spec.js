@@ -27,6 +27,8 @@ test('clicking a table in ER diagram highlights the table in inspector with fore
   await page.getByRole('tab', { name: 'ER diagram', exact: true }).click()
   const svg = page.locator('svg[aria-label="ER diagram แสดงตาราง คอลัมน์ และความสัมพันธ์"]')
   await expect(svg).toBeVisible()
+  // The diagram also lists shared sample tables with the same names; show only the private ones.
+  await page.getByRole('tab', { name: /^ตารางส่วนตัว/ }).click()
 
   // Click on enrollments table in ER diagram
   const enrollmentsNode = svg.locator('g.er-table').filter({ hasText: 'enrollments' })
@@ -61,6 +63,7 @@ test('keyboard navigation selects ER tables with Enter and toggles selection', a
   await loginAndProvision(page)
 
   await page.getByRole('tab', { name: 'ER diagram', exact: true }).click()
+  await page.getByRole('tab', { name: /^ตารางส่วนตัว/ }).click()
   const studentsNode = page.locator('svg g.er-table').filter({ hasText: 'students' })
 
   // Focus and press Enter

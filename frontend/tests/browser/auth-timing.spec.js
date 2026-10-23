@@ -74,6 +74,8 @@ test('Playground warning offers a simple extension without running SQL or replac
   await expect(page.getByRole('button', { name: 'นำเข้า', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'นำเข้า', exact: true }).click()
   await expect(page.getByRole('img', { name: /ER diagram/ })).toBeVisible()
+  // The ER diagram already shows shared sample tables before the import, so wait for the import itself.
+  await expect(page.locator('#dataset-current')).toHaveText('ตารางส่วนตัวครบชุด: School')
   const before = await page.evaluate(() => JSON.parse(sessionStorage.getItem('sqlpg_mock_workspaces_v2'))['0123456789ab'])
   await page.clock.fastForward(1501 * 1000)
   const extend = page.getByRole('button', { name: 'ต่อเวลา Playground', exact: true })
@@ -162,6 +164,8 @@ test('Playground warning is actionable even when expanded ER hides the sidebar',
   await expect(page.getByRole('button', { name: 'นำเข้า', exact: true })).toBeEnabled()
   await page.getByRole('button', { name: 'นำเข้า', exact: true }).click()
   await expect(page.getByRole('img', { name: /ER diagram/ })).toBeVisible()
+  // The ER diagram already shows shared sample tables before the import, so wait for the import itself.
+  await expect(page.locator('#dataset-current')).toHaveText('ตารางส่วนตัวครบชุด: School')
   await page.getByRole('button', { name: 'ขยายพื้นที่ ER', exact: true }).click()
   await expect(page.locator('.sidebar')).toBeHidden()
   const before = await page.evaluate(() => JSON.parse(sessionStorage.getItem('sqlpg_mock_workspaces_v2'))['0123456789ab'].session.last_active_at)

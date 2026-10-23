@@ -35,6 +35,8 @@ test('laptop ER expands to readable full width and restores the query/results la
   await expect(collapse).toHaveAttribute('aria-expanded', 'true')
   await expect(collapse).toBeFocused()
   await expect(collapse).toBeInViewport()
+  // Shared sample tables are listed too; this layout check is about the two private tables.
+  await page.getByRole('tab', { name: /^ตารางส่วนตัว/ }).click()
   const graph = page.getByRole('region', { name: 'เลื่อนแผนภาพ ER', exact: true })
   expect(await graph.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true)
   const svg = page.getByRole('img', { name: 'ER diagram แสดงตาราง คอลัมน์ และความสัมพันธ์', exact: true })
