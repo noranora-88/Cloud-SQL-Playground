@@ -274,8 +274,9 @@ def run_security_checks(base_url, accounts, *, expired_token=None, include_timeo
             ok1 = s == 200 and p.get("user_id") == me_uid
             s2_, p2_, _ = api.call("GET", f"/api/schema/metadata?user_id={other}", token=me_token, headers=hdrs)
             ok2 = s2_ == 200 and p2_.get("user_id") == me_uid
-            s3, p3, _ = query(me_token, "SELECT current_schema()", user_id=other)
-            ok3 = s3 == 200 and p3.get("rows") == [["workspace"]]
+            # Every tenant's schema is called workspace, so only the database and role tell them apart.
+            s3, p3, _ = query(me_token, "SELECT current_database(), current_user", user_id=other)
+            ok3 = s3 == 200 and p3.get("rows") == [[f"stu_{me_uid}", f"stu_{me_uid}"]]
             spoof_ok &= ok1 and ok2 and ok3
             spoof_detail[f"{me_uid[:4]}-as-{other[:4]}"] = [s, s2_, s3]
         record("ISO-01", "PASS" if spoof_ok else "FAIL", json.dumps(spoof_detail))

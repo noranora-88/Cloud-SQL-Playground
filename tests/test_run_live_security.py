@@ -126,6 +126,8 @@ class FakeApi:
         lower = {k.lower(): v for k, v in headers.items()}
         if "trust_header_user" in self.flaws:
             uid = lower.get("x-user-id") or (query.get("user_id") or [None])[0] or body.get("user_id") or uid
+        if "query_trusts_body_user" in self.flaws and path == "/api/query/execute":
+            uid = body.get("user_id") or uid
         if path == "/session":
             if method == "GET":
                 if uid in self.sessions:
@@ -172,6 +174,8 @@ class FakeApi:
             return 200, {"status": "success", "rows": [[v] for v in tables.get("sec_marker", [])]}
         if re.match(r"(?i)SELECT current_schema\(\)", text):
             return 200, {"status": "success", "rows": [["workspace"]]}
+        if re.match(r"(?i)SELECT current_database\(\), current_user", text):
+            return 200, {"status": "success", "rows": [[f"stu_{uid}", f"stu_{uid}"]]}
         if re.match(r"(?i)SELECT current_database\(\)", text):
             return 200, {"status": "success", "rows": [[f"stu_{uid}"]]}
         match = re.match(r"(?i)COMMENT ON TABLE sec_marker IS 'sec_owner_([0-9a-f]{12})'", text)
@@ -252,6 +256,11 @@ class TestVulnerableApiIsCaught(unittest.TestCase):
 
     def test_client_supplied_user_id_switches_identity(self):
         self.assert_fails("trust_header_user", "ISO-01")
+
+    def test_query_that_runs_as_the_user_id_in_its_body_is_caught(self):
+        # Only the query endpoint trusts the body; /session and metadata stay correct, and every
+        # tenant's schema is called workspace, so only the database and role reveal the switch.
+        self.assert_fails("query_trusts_body_user", "ISO-01")
 
     def test_cross_tenant_read_and_write(self):
         self.assert_fails("cross_read", "ISO-02")
