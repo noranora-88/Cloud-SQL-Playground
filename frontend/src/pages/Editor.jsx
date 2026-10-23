@@ -654,7 +654,7 @@ export default function Editor() {
           <p id="explain-help" className="editor-keyboard-help small muted">Explain แสดงแผนการประมวลผลของ PostgreSQL เมื่อกดรัน SQL</p>
         </div>
         </div>
-        {error && <div className="error message" role="alert">{error}</div>}
+        {error && <div className="error message" role="alert">ข้อผิดพลาด: {error}</div>}
         <div className={notice ? 'ok message' : 'sr-only'} role="status" aria-live="polite" aria-atomic="true">{notice}</div>
         {recoverySql !== null && <div className="message draft-recovery">
           <p id="draft-recovery-help">เก็บร่างก่อนใช้ประวัติไว้แล้ว ปุ่มคืนร่างจะแทน SQL ใน editor และยังไม่รัน กด Ctrl/⌘ + Z เพื่อย้อนกลับได้</p>
