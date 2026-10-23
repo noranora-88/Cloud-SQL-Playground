@@ -18,7 +18,7 @@
 
 ## โปรเจกต์นี้ทำอะไร
 
-- ผู้ใช้เข้าสู่ระบบแล้วได้ JWT จากนั้นกดสร้าง Playground ของตัวเอง ระบบสร้าง PostgreSQL schema `user_<user_id>` และ role `r_<user_id>` ให้ โดย `user_id` เป็นเลขฐานสิบหกตัวพิมพ์เล็ก 12 ตัวที่มาจาก JWT ที่ตรวจแล้ว
+- ผู้ใช้เข้าสู่ระบบแล้วได้ JWT จากนั้นกดสร้าง Playground ของตัวเอง ระบบสร้าง PostgreSQL database `stu_<user_id>` และ role ชื่อเดียวกันให้ ผู้ใช้ทำงานใน schema `workspace` ของ database นั้นและต่อ database ของคนอื่นไม่ได้ โดย `user_id` เป็นเลขฐานสิบหกตัวพิมพ์เล็ก 12 ตัวที่มาจาก JWT ที่ตรวจแล้ว
 - นำเข้าชุดข้อมูลตัวอย่างสามชุด (`school`, `shop`, `company` รวม 14 ตาราง) แล้วรัน SQL ผ่านหน้าเว็บที่ใช้ Monaco editor ดูประวัติ query, ER diagram และสร้างลิงก์แชร์ได้ หน้าเว็บมีโจทย์ฝึก SQL 30 ข้อพร้อมคำใบ้และเฉลย (ระบบไม่ตรวจคำตอบ) ยังอัปโหลด CSV ของตัวเองไม่ได้: API มีแค่ `POST /upload-url` ที่ออก presigned URL ยังไม่มีโค้ดที่นำไฟล์ที่อัปโหลดเข้าฐานข้อมูล และหน้าเว็บไม่มีปุ่มอัปโหลด
 - จำกัดผู้ใช้ที่ระดับฐานข้อมูล: role ละ 3 การเชื่อมต่อ, `statement_timeout` 10 วินาที, รับ SQL ครั้งละหนึ่งคำสั่ง และบล็อกคำสั่งอันตราย
 - เก็บรหัสผ่านฐานข้อมูลใน AWS Secrets Manager และสถานะ Playground ใน DynamoDB
@@ -51,7 +51,7 @@ API Gateway ส่งทุก route ไปที่ Router Lambda ตัวเ�
 |---|---|---|
 | Unit test ฝั่ง backend | 238 ข้อผ่าน (รัน 14 ต.ค. 2026 ด้วยคำสั่งใน [รันชุดทดสอบ](#รันชุดทดสอบ)) | ใช้ mock ของ AWS และฐานข้อมูล ไม่ได้แตะบริการจริง |
 | ชุดข้อมูลและโจทย์ | 3 ชุด 14 ตาราง 3,685 แถว โจทย์ 30 ข้อ การนำเข้าและเฉลยทุกข้อรันผ่านบน PostgreSQL 16 ในเครื่องด้วย `database/check_datasets.py` (57 รายการผ่าน รัน 14 ต.ค. 2026 ดู [database/README.md](database/README.md)) | ยังไม่ได้ deploy ([PR #52](https://github.com/dewdew978/Cloud-AWS/pull/52)) และยังไม่ได้วัดเวลานำเข้าบน RDS ผ่าน Router Lambda |
-| ฐานข้อมูลและการแยกผู้ใช้ | ทดสอบ schema/role, isolation และ rollback บน PostgreSQL local ([database/README.md](database/README.md)) และมีชุดตรวจ isolation 19 รายการที่รันซ้ำได้ บน RDS จริง Person 1 รายงานว่า 18 รายการแรกผ่าน 17 รายการ อีก 1 รายการ (P11) เป็นข้อมูลประกอบ ([ผล 13 ต.ค.](https://github.com/dewdew978/Cloud-AWS/pull/45#issuecomment-6144816327)) | รายการที่ 19 (P19) ยังไม่ได้รันบน RDS และทีมยังไม่ได้รันซ้ำเอง |
+| ฐานข้อมูลและการแยกผู้ใช้ | เปลี่ยนเป็น database ต่อผู้ใช้ (22 ต.ค.) เพื่อปิดการเห็นชื่อตารางและ definition ของคนอื่นผ่าน catalog ชุดตรวจ isolation 20 รายการรันซ้ำได้ ผ่าน 19 รายการและ P11 เป็นข้อมูลประกอบบน PostgreSQL 16 ในเครื่องด้วย master ที่ไม่ใช่ superuser ([database/README.md](database/README.md)) | ยังไม่ได้ deploy และยังไม่ได้รัน probe บน RDS หลังเปลี่ยนโครง ต้องรัน `lambdas.provisioning.setup_databases` บน RDS ก่อน |
 | Login และ Authorizer | Security cases 8/8 จากการเรียก Lambda โดยตรง ([docs/security-test-results.md](docs/security-test-results.md)) | [`tests/run_live_security.py`](docs/live-security.md) ผ่าน API Gateway: Person 1 รายงานว่าผ่าน 15 ข้อ ไม่ผ่าน 0 ข้อ ([ผล 13 ต.ค.](https://github.com/dewdew978/Cloud-AWS/pull/38#issuecomment-6141428583)) ยังไม่ได้รัน 2 ข้อ: SEC-03 (token หมดอายุ) และ DM-06 กับข้อใหม่ Q-04 |
 | API ครบวงจรบน AWS | Person 1 รายงานว่า `tests/run_live_e2e.py` ผ่าน 22 ขั้น รอบล่าสุด 13 ต.ค. หลัง redeploy Router ([docs/e2e-live-test-results.md](docs/e2e-live-test-results.md)) | ทีมยังไม่ได้รันซ้ำเอง และเป็นผลก่อนการแก้ใน PR #45, PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) |
 | การจำกัด SQL ของผู้ใช้ | [PR #36](https://github.com/dewdew978/Cloud-AWS/pull/36) จำกัดครั้งละหนึ่งคำสั่งและตั้ง timeout ใหม่ทุก connection Person 1 รายงานว่ากรณี live Q-01 ถึง Q-03 ผ่านบน Router ที่ deploy 13 ต.ค. [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) ปิดช่องที่โค้ดของผู้ใช้ปิด timeout ระหว่างวางแผนคำสั่ง และทดสอบกับ PostgreSQL 16 ในเครื่องแล้ว | การแก้ใน [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) ยังไม่ได้ deploy |
@@ -72,7 +72,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Compose เปิด PostgreSQL 16 ที่ `127.0.0.1:5432` พร้อมฐานข้อมูล `playground` วิธีสร้าง schema/role ทดสอบและตรวจ isolation อยู่ใน [คู่มือฐานข้อมูล local](database/README.md) รหัส `localdev` และ `localpass` ในไฟล์ตัวอย่างใช้เฉพาะเครื่องพัฒนา
+Compose เปิด PostgreSQL 16 ที่ `127.0.0.1:5432` พร้อมฐานข้อมูล `playground` วิธีเตรียม template database, สร้างผู้ใช้ทดสอบ และตรวจ isolation อยู่ใน [คู่มือฐานข้อมูล](database/README.md) รหัส `localdev` และ `localpass` ในไฟล์ตัวอย่างใช้เฉพาะเครื่องพัฒนา
 
 ### Frontend
 
@@ -90,7 +90,7 @@ npm run dev
 
 ```powershell
 pip install -r requirements.txt
-python -m unittest tests.test_auth_utils tests.test_authorizer tests.test_cleanup tests.test_dataset_catalog tests.test_dataset_exercises tests.test_dataset_files tests.test_dataset_handler tests.test_dataset_importer tests.test_db tests.test_isolation_probe tests.test_login tests.test_person5_cost tests.test_provisioning_lab tests.test_query_handler tests.test_run_live_e2e tests.test_run_live_security tests.test_seed_users tests.test_session tests.test_setup_new_account lambdas.dataset.test_importer
+python -m unittest tests.test_auth_utils tests.test_authorizer tests.test_cleanup tests.test_dataset_catalog tests.test_dataset_exercises tests.test_dataset_files tests.test_dataset_handler tests.test_dataset_importer tests.test_db tests.test_isolation_probe tests.test_login tests.test_person5_cost tests.test_provisioning_lab tests.test_query_handler tests.test_run_live_e2e tests.test_run_live_security tests.test_seed_users tests.test_session tests.test_setup_databases tests.test_setup_new_account lambdas.dataset.test_importer
 ```
 
 ต้องระบุชื่อ module เพราะ `tests/` ไม่ใช่ package จึงใช้ `unittest discover` ไม่ได้ ส่วน frontend ใช้ `npm test` และ `npm run test:browser` ในโฟลเดอร์ `frontend/`
@@ -126,7 +126,7 @@ python seed_users.py
 | [`lambdas/login/`](lambdas/login/) | Login handler (`app.py`) และสคริปต์ seed ข้อมูลผู้ใช้ |
 | [`lambdas/authorizer/`](lambdas/authorizer/) | JWT Authorizer ตรวจสอบ Token |
 | [`lambdas/session/`](lambdas/session/) | สร้าง ดูสถานะ และลบ Playground รวมถึง presigned URL สำหรับอัปโหลด |
-| [`lambdas/provisioning/`](lambdas/provisioning/) | Provisioning core สำหรับ schema, Secret และสถานะ Playground และชุดตรวจ isolation |
+| [`lambdas/provisioning/`](lambdas/provisioning/) | `setup_databases.py` เตรียม template database ครั้งแรกต่อ server, `isolation_probe.py` ชุดตรวจ isolation และ `app.py` ทางทดสอบผ่าน Lambda lab (`lab/provisioning_lab.py`) ทางที่แอปใช้จริงคือ `POST /session` → `db.create_playground` |
 | [`lambdas/dataset/`](lambdas/dataset/) | Dataset Catalog และ CSV Ingestion |
 | [`lambdas/schema/`](lambdas/schema/) | ข้อมูลตาราง คอลัมน์ และ key สำหรับ ER diagram |
 | [`lambdas/query/`](lambdas/query/) | SQL Query Execution และ DynamoDB Query History |
