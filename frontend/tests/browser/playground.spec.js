@@ -629,3 +629,20 @@ for (const width of [1280, 320]) {
     await page.screenshot({ path: test.info().outputPath(`action-scope-${width}.png`), fullPage: true })
   })
 }
+
+test('a failed datasets request keeps the session, shows a Thai retry and disables import until loaded', async ({ page }) => {
+  await login(page)
+  await page.getByRole('button', { name: 'สร้าง Playground', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'ลบ Playground' })).toBeVisible()
+  await page.evaluate(() => sessionStorage.setItem('sqlpg_mock_datasets_fail', '1'))
+  await page.reload()
+  await expect(page.getByText('โหลดรายการชุดข้อมูลไม่ได้')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'ลบ Playground' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'นำเข้า', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'รีเซ็ต', exact: true })).toBeDisabled()
+  await expect(page.locator('#dataset option')).toHaveCount(0)
+  await page.evaluate(() => sessionStorage.removeItem('sqlpg_mock_datasets_fail'))
+  await page.getByRole('button', { name: 'ลองอีกครั้ง', exact: true }).click()
+  await expect(page.getByText('โหลดรายการชุดข้อมูลไม่ได้')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'นำเข้า', exact: true })).toBeEnabled()
+})
