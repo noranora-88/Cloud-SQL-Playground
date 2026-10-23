@@ -205,10 +205,10 @@ h3 { font: 600 44px/1.25 var(--font-head); }
 .ent.root::after { right: -27px; }
 
 /* ===========================================
-   SLIDE 8: ISOLATION RESULT (19 checks, local run next to RDS)
+   SLIDE 8: ISOLATION RESULT (21 checks, local run next to RDS)
    =========================================== */
 .probe { position: absolute; left: 120px; right: 120px; top: 290px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; }
-.pr { display: grid; grid-template-columns: 64px 1fr 112px 112px; align-items: center; height: 56px; border-top: 1px solid var(--hair-light); font: 400 24px var(--font-body); }
+.pr { display: grid; grid-template-columns: 64px 1fr 112px 112px; align-items: center; height: 50px; border-top: 1px solid var(--hair-light); font: 400 24px var(--font-body); }
 .pr.head { height: 40px; border-top: 0; font: 400 24px var(--font-mono); color: var(--muted-light); }
 .pr.head span { text-align: center; }
 .pr .id { font: 700 24px var(--font-mono); color: var(--gold-ink); }
@@ -347,7 +347,7 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
         <div class="step reveal d5"><div class="num">05</div><h3>ทบทวนผล</h3><p class="small">ประวัติ query และลิงก์แชร์</p></div>
         <div class="step reveal d6"><div class="num">06</div><h3>เลิกใช้แล้วลบเอง</h3><p class="small">ออกแบบให้เก็บกวาดทุก 5 นาที</p></div>
     </div>
-    <aside class="notes">เล่า 6 ขั้นตามลำดับ · ย้ำ: ได้ฐานข้อมูลส่วนตัว และระบบลบเองเมื่อเลิกใช้ · ตัวเลข: ตัดที่ 10 วินาที เก็บกวาดทุก 5 นาทีตามแบบ (บน AWS ตอนนี้ยังปิด schedule) · dataset มีสามชุด โจทย์ฝึก 30 ข้อ ระบบไม่ตรวจคำตอบ (บน AWS ยังเป็นรุ่นสองชุดจนกว่าจะ redeploy) ยังอัปโหลด CSV เองไม่ได้</aside>
+    <aside class="notes">เล่า 6 ขั้นตามลำดับ · ย้ำ: ได้ฐานข้อมูลส่วนตัว และระบบลบเองเมื่อเลิกใช้ · ตัวเลข: ตัดที่ 10 วินาที เก็บกวาดทุก 5 นาทีตามแบบ (บน AWS 607space รายงานว่า schedule ENABLED, DRY_RUN=false, IDLE_MINUTES=30) · dataset มีสามชุด โจทย์ฝึก 30 ข้อ ระบบไม่ตรวจคำตอบ (บน AWS 607space รายงานว่าเห็นสามชุด school, shop, company) ยังอัปโหลด CSV เองไม่ได้</aside>
 </section>
 
 <!-- ===== 04 ARCHITECTURE ===== -->
@@ -456,36 +456,38 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
 <!-- ===== 08 ISOLATION RESULT ===== -->
 <section class="slide light" aria-label="ผลตรวจ isolation">
     <div class="chrome"><span>04 · ผลตรวจ isolation</span><span>08 / 14</span></div><div class="chrome-rule"></div>
-    <h2 class="reveal d1" style="font-size:68px">ชุดตรวจ <i>isolation</i> 19 ข้อ: ผ่าน 18 อีก 1 เป็นข้อมูล</h2>
+    <h2 class="reveal d1" style="font-size:68px">ชุดตรวจ <i>isolation</i> 21 ข้อ: ผ่าน 19 อีก 2 เป็นข้อมูล</h2>
     <div class="probe">
         <div class="reveal d2">
             <div class="pr head"><span></span><span></span><span>ในเครื่อง</span><span>RDS</span></div>
             <div class="pr"><span class="id">P01</span><span class="what">สร้าง เขียน และอ่านตารางของตัวเองได้</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P02</span><span class="what">SELECT ข้ามผู้ใช้ถูกปฏิเสธ ทั้งสองทิศทาง<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P03</span><span class="what">แก้หรือลบตารางข้ามผู้ใช้ถูกปฏิเสธ<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P04</span><span class="what">สร้างตารางใน schema ของคนอื่นไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P02</span><span class="what">login เข้า database ของคนอื่นไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P03</span><span class="what">เข้า template, database ของ master ไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P04</span><span class="what">ไม่เห็นตารางและ definition ของคนอื่น</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
             <div class="pr"><span class="id">P05</span><span class="what">สร้างตารางใน schema public ไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P06</span><span class="what">สร้าง schema หรือ role เพิ่มไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P07</span><span class="what">ชี้ search_path ไปที่คนอื่นแล้วไม่ได้ข้อมูล<code>42P01</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P08</span><span class="what">role มี timeout 10s และ search_path ของตัวเอง</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P06</span><span class="what">สร้าง schema, role, database ไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P07</span><span class="what">SET ROLE เป็น master หรือคนอื่นไม่ได้<code>42501</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P08</span><span class="what">role มี timeout 10s และ database ของตัวเอง</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
             <div class="pr"><span class="id">P09</span><span class="what">query ยาวถูกตัดที่ 10 วินาที<code>57014</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
             <div class="pr"><span class="id">P10</span><span class="what">connection ที่ 4 ของ role เดียวกันถูกปฏิเสธ<code>53300</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P11</span><span class="what">เห็นชื่อ role และ database ของคนอื่น</span><span class="badge info">INFO</span><span class="badge info">INFO</span></div>
         </div>
         <div class="reveal d3">
             <div class="pr head"><span></span><span></span><span>ในเครื่อง</span><span>RDS</span></div>
-            <div class="pr"><span class="id">P11</span><span class="what">เห็นชื่อ schema และตารางของคนอื่นใน catalog</span><span class="badge info">INFO</span><span class="badge info">INFO</span></div>
             <div class="pr"><span class="id">P12</span><span class="what">หลายคำสั่งในคำขอเดียวถูกปฏิเสธ<code>42601</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P13</span><span class="what">limit ถูกตั้งใหม่ทุก connection</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P14</span><span class="what">ลบผู้ใช้ที่มีตาราง ลบซ้ำได้ คนอื่นข้อมูลครบ</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P13</span><span class="what">limit ถูกตั้งใหม่หลังผู้ใช้แก้ role</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P14</span><span class="what">ลบผู้ใช้ที่มีตาราง ลบซ้ำได้ คนอื่นครบ</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
             <div class="pr"><span class="id">P15</span><span class="what">ลบผู้ใช้ที่มี large object และ default privileges</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
             <div class="pr"><span class="id">P16</span><span class="what">ลบผู้ใช้ที่ถือสิทธิ์ที่คนอื่น grant ให้</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
             <div class="pr"><span class="id">P17</span><span class="what">ลบผู้ใช้ที่มี session ค้างพร้อม temp table</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P18</span><span class="what">ลบผู้ใช้ที่ได้สิทธิ์ต่อเป็นทอดจากคนอื่น</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
-            <div class="pr"><span class="id">P19</span><span class="what">โค้ดผู้ใช้ปิด timeout ตอนวางแผนไม่ได้<code>57014</code></span><span class="badge pass">PASS</span><span class="badge none">ยังไม่รัน</span></div>
+            <div class="pr"><span class="id">P18</span><span class="what">อ่าน large object ของคนอื่นด้วย OID ไม่ได้<code>42704</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P19</span><span class="what">โค้ดผู้ใช้ปิด timeout ตอนวางแผนไม่ได้<code>57014</code></span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P20</span><span class="what">reset ล้าง database แต่ role และชุดตัวอย่างอยู่</span><span class="badge pass">PASS</span><span class="badge pass">PASS</span></div>
+            <div class="pr"><span class="id">P21</span><span class="what">database ที่ master ไม่ใช่เจ้าของ login ได้ไหม</span><span class="badge info">INFO</span><span class="badge info">INFO</span></div>
         </div>
     </div>
-    <p class="probe-note reveal d4"><b>ในเครื่อง:</b> PostgreSQL 16 ใน Docker, master ที่ไม่ใช่ superuser, รัน 14 ต.ค. 2026 · <b>RDS:</b> Person 1 รายงาน 13 ต.ค. ตอนชุดตรวจมี 18 ข้อ ทีมยังไม่ได้รันซ้ำเอง · เลขท้ายข้อคือ SQLSTATE · <b>P11:</b> เห็นชื่อ ไม่เห็นข้อมูลในตาราง</p>
-    <aside class="notes">ผู้ใช้สองคนลองข้ามไปหากัน: อ่าน แก้ สร้างตารางใน schema ของอีกคน ถูกปฏิเสธด้วย 42501 · P11 เป็นข้อมูล: เห็นชื่อ ไม่เห็นข้อมูล · คอลัมน์ RDS เป็นผลที่ Person 1 รายงาน ข้อ 19 ยังไม่ได้รันบน AWS</aside>
+    <p class="probe-note reveal d4"><b>ในเครื่อง:</b> PostgreSQL 16 ใน Docker, master ที่ไม่ใช่ superuser, รัน 22 ต.ค. 2026 · <b>RDS:</b> 607space รายงาน รันซ้ำ 23 ต.ค. หลัง deploy e30f6d1 ทีมยังไม่ได้ตรวจกับ AWS เอง · เลขท้ายข้อคือ SQLSTATE · <b>P11:</b> เห็นชื่อ role และ database ไม่เห็นชื่อตารางหรือข้อมูล · <b>P21:</b> RDS เข้า rdsadmin ไม่ได้ (28000) ในเครื่อง postgres และ template1 เปิดอยู่</p>
+    <aside class="notes">ผู้ใช้สองคนลองข้ามไปหากัน: login เข้า database ของอีกคน อ่านตารางของอีกคน ถูกปฏิเสธด้วย 42501 · P03 คือ login เข้า template และ database อื่นที่ master เป็นเจ้าของไม่ได้ · P11 เป็นข้อมูล: เห็นชื่อ role และ database ไม่เห็นชื่อตาราง definition หรือข้อมูล (README ยังระบุว่าเห็นจำนวน object จาก pg_shdepend และตัวนับจาก pg_stat_database) · P21 เป็นข้อมูล: บน RDS login เข้า rdsadmin ถูกปฏิเสธ (28000) ในเครื่อง postgres และ template1 เปิดอยู่ · คอลัมน์ RDS เป็นผลที่ 607space รายงาน 23 ต.ค. ทีมยังไม่ได้ตรวจกับ AWS เอง</aside>
 </section>
 
 <!-- ===== 09 SECURITY ===== -->
@@ -527,7 +529,7 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
             <div class="fix"><b>แก้</b><p class="small">ตั้ง timeout ใหม่ก่อนทุกคำสั่ง และรันด้วย PREPARE แล้ว EXECUTE</p></div>
         </div>
     </div>
-    <aside class="notes">บั๊กจริงที่เราเจอเอง 3 จุด และแก้ในโค้ดแล้ว · จุดขาย: ทดสอบจริง ไม่ใช่แค่ออกแบบ · จุดที่ 1 และ 2 อยู่บน Router ที่ deploy แล้ว จุดที่ 3 (PR #48) ต้อง redeploy ก่อน</aside>
+    <aside class="notes">บั๊กจริงที่เราเจอเอง 3 จุด และแก้ในโค้ดแล้ว · จุดขาย: ทดสอบจริง ไม่ใช่แค่ออกแบบ · 607space รายงานว่า deploy e30f6d1 แล้ว และ P19 (จุดที่ 3) ผ่านทั้งอ่านและเขียนบน RDS ทีมยังไม่ได้ตรวจกับ AWS เอง</aside>
 </section>
 
 <!-- ===== 11 EVIDENCE ===== -->
@@ -536,11 +538,11 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
     <h2 class="reveal d1">บอกชัดว่า<i>ทดสอบอะไร</i>ที่ไหนแล้ว</h2>
     <div class="ev">
         <div class="ev-row reveal d2"><div class="lv ok">รันในเครื่อง</div>
-            <div><p class="body">isolation probe 19 รายการบน PostgreSQL 16: 18 ผ่าน 1 เป็นข้อมูล</p><p class="small">backend unit tests 238 ข้อผ่าน</p></div></div>
+            <div><p class="body">isolation probe 21 รายการบน PostgreSQL 16: 19 ผ่าน 2 เป็นข้อมูล</p><p class="small">backend unit tests 238 ข้อผ่าน</p></div></div>
         <div class="ev-row reveal d3"><div class="lv rep">AWS · มีผู้รายงาน</div>
-            <div><p class="body">E2E 22 ขั้นผ่าน · live security 15 ข้อผ่าน · probe บน RDS 17 ผ่าน 1 เป็นข้อมูล</p><p class="small">Person 1 รายงาน 13 ต.ค. · security อีก 2 ข้อยังไม่ได้รัน · ทีมยังไม่ได้ตรวจซ้ำด้วยตัวเอง</p></div></div>
+            <div><p class="body">probe บน RDS 21 รายการ: 19 ผ่าน 2 เป็นข้อมูล · E2E 22 ขั้น · live security 15 ข้อ</p><p class="small">probe: 607space รายงาน 23 ต.ค. · E2E และ security: 607space (Person 1) รายงาน 13 ต.ค. ก่อนเปลี่ยนโครง ยังไม่ได้รันซ้ำ · ทีมยังไม่ได้ตรวจกับ AWS เอง</p></div></div>
         <div class="ev-row reveal d4"><div class="lv no">ยังไม่ได้รัน</div>
-            <div><p class="body">หน้าเว็บกับ API จริง · cleanup อัตโนมัติ · Router รุ่นล่าสุด</p><p class="small">รอ Learner Lab เปิด, redeploy Router และ deploy หน้าเว็บ</p></div></div>
+            <div><p class="body">หน้าเว็บกับ API จริง · E2E บน Router รุ่นล่าสุด · ผลลบ playground ที่ idle จริง</p><p class="small">Cleanup ตั้งไว้แล้ว: rule เปิด ทุก 5 นาที DRY_RUN=false idle 30 นาที (607space รายงาน)</p></div></div>
     </div>
     <aside class="notes">แยก 3 ระดับให้ชัด: รันในเครื่อง / มีผู้รายงานบน AWS / ยังไม่ได้รัน · อย่าพูดเกินหลักฐาน</aside>
 </section>
