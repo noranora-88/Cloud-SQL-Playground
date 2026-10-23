@@ -50,9 +50,9 @@ The query regex blocks operations including DROP DATABASE, ALTER SYSTEM, role ch
 
 The reported RDS deployment is private and uses LabRole. Network settings and role privilege flags need owner-provided evidence for the actual test deployment. LabRole is a Lab constraint, not a least-privilege production claim.
 
-PR #25 coordinates protected database requests and Cleanup through DynamoDB leases. Busy/deleting sessions return 409. A missing session returns 404 for GET /session after PR #27. Cleanup deletes schema/role, user secret `sqlpg/pg/<user_id>`, and then the session record; it does not leave a DELETED session record. DELETE /session returns 200 with successful actions, or an error if resource removal fails.
+PR #25 coordinates protected database requests and Cleanup through DynamoDB leases. Busy/deleting sessions return 409. A missing session returns 404 for GET /session after PR #27. Cleanup deletes the tenant database and role `stu_<uid>`, then the user secret `sqlpg/pg/<user_id>`, and then the session record; it does not leave a DELETED session record. DELETE /session returns 200 with successful actions, or an error if resource removal fails.
 
-[Issue #21](https://github.com/dewdew978/Cloud-AWS/issues/21) later reports four manual deletions and one scheduled deletion using a backdated activity timestamp. The reported final state is `DRY_RUN=true`, EventBridge rule DISABLED, and playground-table TTL DISABLED. This is owner-reported historical evidence, separate from the API runner and not proof of current settings or natural browser inactivity. Real idle deletion cannot pass while dry-run is true or the schedule is disabled.
+[Issue #21](https://github.com/dewdew978/Cloud-AWS/issues/21) later reports four manual deletions and one scheduled deletion using a backdated activity timestamp. The reported final state is `DRY_RUN=true`, EventBridge rule DISABLED, and playground-table TTL DISABLED. This is owner-reported historical evidence, separate from the API runner and not proof of current settings or natural browser inactivity. Real idle deletion cannot pass while dry-run is true or the schedule is disabled. Update 2026-10-23: 607space reports the schedule is now ENABLED with `DRY_RUN=false` (not verified by the team); the final state above is therefore superseded.
 
 ## Browser and evidence handling
 
@@ -71,6 +71,6 @@ Browser login needs a token for protected requests. Record where the frontend ke
 | Invalid JWTs through Gateway | Pending; direct results are not Gateway status evidence |
 | Two-user SQL isolation | Pending for Person 3's team-account demo run |
 | Browser login, CORS, export | Pending frontend integration and live browser checks |
-| Cleanup | Later owner reports manual/scheduled tests; natural idle expiry and current config still need confirmation |
+| Cleanup | Later owner reports manual/scheduled tests. 607space reported on 2026-10-23 that Cleanup is ENABLED at `rate(5 minutes)` with `DRY_RUN=false` and `IDLE_MINUTES=30`; the team has not verified this against AWS, and natural browser idle expiry is untested |
 
 Follow [the October 5–7 test plan](per3-demo-test-plan-2026-10-05-07.md) and [the daily checklist](test-checklist.md). Keep [security-test-results.md](security-test-results.md) as historical direct-invocation evidence; its old route/ALB wording does not describe the current architecture. [bugs.md](bugs.md) retains historical drafts; do not treat its old blocker statuses as fresh observations.

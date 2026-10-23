@@ -27,7 +27,7 @@ def handler(event, context):
         raise RuntimeError("Disable DynamoDB TTL before cleanup; it can erase retry records")
     cutoff = int(time.time()) - idle * 60
     # A CREATING record whose reservation ran out belongs to a POST /session that died. Its secret,
-    # and perhaps its role and schema, exist, and the user may never come back to finish it.
+    # and perhaps its tenant database and role, exist, and the user may never come back to finish it.
     scan = {"FilterExpression": (Attr("status").eq("ACTIVE") & Attr("last_active_at").lt(cutoff))
             | Attr("status").eq("DELETING")
             | (Attr("status").eq("CREATING") & Attr("create_until").lt(int(time.time())))}

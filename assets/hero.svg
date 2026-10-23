@@ -74,7 +74,7 @@
   <circle class="pulse pulse-late" cx="1045" cy="222" r="15" fill="#3a8fa2" opacity=".65"/>
   <text x="1045" y="228" text-anchor="middle" fill="#e9fcff" font-family="Consolas, monospace" font-size="15" font-weight="700">DB</text>
   <text x="1045" y="264" text-anchor="middle" fill="#eef8ff" font-family="Arial, sans-serif" font-size="16" font-weight="700">PostgreSQL</text>
-  <text x="1045" y="284" text-anchor="middle" fill="#8cb3c7" font-family="Arial, sans-serif" font-size="12">schema per user</text>
+  <text x="1045" y="284" text-anchor="middle" fill="#8cb3c7" font-family="Arial, sans-serif" font-size="12">database + role per user</text>
 
   <text x="548" y="339" fill="#8cb3c7" font-family="Consolas, monospace" font-size="13">Secrets Manager  /  DynamoDB  /  S3 datasets</text>
 </svg>
