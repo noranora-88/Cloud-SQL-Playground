@@ -80,6 +80,23 @@ export class ApiError extends Error {
   }
 }
 
+// Thai explanation for errors users commonly hit. The original text stays appended so
+// a database diagnostic is never lost.
+export function displayError(e) {
+  const original = (e && e.message) || ''
+  if (!e || typeof e !== 'object') return String(e || '')
+  let thai = ''
+  if (e.status === 408 || /statement timeout|SQLSTATE 57014|57014/i.test(original) || e.body?.error?.code === '57014') {
+    thai = 'คำสั่ง SQL ใช้เวลานานเกิน 10 วินาทีจึงถูกยกเลิก ลองจำกัดแถวด้วย WHERE หรือ LIMIT แล้วรันใหม่'
+  } else if (e.status === 0) {
+    thai = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง'
+  } else if (e.status >= 500) {
+    thai = 'ระบบฝั่งเซิร์ฟเวอร์ขัดข้องชั่วคราว ลองอีกครั้งในอีกสักครู่'
+  }
+  if (!thai || thai === original) return original
+  return original ? `${thai} (ข้อความเดิม: ${original})` : thai
+}
+
 async function request(method, path, body, retried = false) {
   // The token this request is sent with; a late rejection must not expire a newer one.
   const sentToken = auth.token
@@ -90,11 +107,17 @@ async function request(method, path, body, retried = false) {
     if (!BASE) throw new Error('Set VITE_API_BASE when VITE_USE_MOCK=false')
     const headers = { 'content-type': 'application/json' }
     if (auth.token) headers.authorization = `Bearer ${auth.token}`
-    const res = await fetch(BASE + path, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    })
+    let res
+    try {
+      res = await fetch(BASE + path, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      })
+    } catch (e) {
+      if (e instanceof TypeError) throw new ApiError(0, { error: e.message || 'Failed to fetch' })
+      throw e
+    }
     status = res.status
     data = await res.json().catch(() => null)
   }

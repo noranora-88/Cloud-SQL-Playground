@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import MonacoEditor from '@monaco-editor/react'
 import monaco, { syncEditorTextStyles } from '../lib/monaco.js'
-import { api, auth, USE_MOCK } from '../lib/api.js'
+import { api, auth, USE_MOCK, displayError } from '../lib/api.js'
 import { expireMockSession } from '../lib/mock.js'
 import { downloadCsv } from '../lib/csv.js'
 import { downloadSql, downloadResultJson } from '../lib/exports.js'
@@ -173,7 +173,7 @@ export default function Editor() {
       if (e.status === 404 && e.body?.error === 'No active playground found') {
         clearPlayground('Playground หมดอายุหรือถูกลบแล้ว สร้างใหม่เพื่อเริ่มใช้งาน')
       } else {
-        setError(e.message || 'ไม่สามารถติดต่อระบบได้ กรุณาลองอีกครั้ง')
+        setError(displayError(e) || 'ไม่สามารถติดต่อระบบได้ กรุณาลองอีกครั้ง')
         // A handler can fail with 400/500 after scheduled cleanup. Confirm status.
         if (e.status && e.status !== 401 && e.status !== 403) await refreshSession().catch(() => {})
       }
@@ -195,7 +195,7 @@ export default function Editor() {
           const metadata = await api.metadata()
           if (!cancelled) setMeta(metadata)
         }
-      } catch (e) { if (!cancelled) setError(e.message) }
+      } catch (e) { if (!cancelled) setError(displayError(e)) }
       finally { if (!cancelled) setBusy(false) }
     }
     load()
@@ -205,11 +205,11 @@ export default function Editor() {
   // GET /session does not refresh idle activity. Never delete based on the clock.
   useEffect(() => {
     if (!session || busy) return
-    const id = setInterval(() => refreshSession().catch((e) => setError(e.message)), 15000)
+    const id = setInterval(() => refreshSession().catch((e) => setError(displayError(e))), 15000)
     return () => clearInterval(id)
   }, [Boolean(session), busy, refreshSession])
   useEffect(() => {
-    if (left === 0) refreshSession().catch((e) => setError(e.message))
+    if (left === 0) refreshSession().catch((e) => setError(displayError(e)))
   }, [left, refreshSession])
 
   const startSession = () => guard(async () => {

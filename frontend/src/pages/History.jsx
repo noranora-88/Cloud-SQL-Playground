@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api } from '../lib/api.js'
+import { api, displayError } from '../lib/api.js'
 import PlaygroundIdleNotice from '../components/PlaygroundIdleNotice.jsx'
 
 export default function History() {
@@ -8,7 +8,7 @@ export default function History() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    api.history().then((r) => setItems(r.history)).catch((e) => setError(e.message))
+    api.history().then((r) => setItems(r.history)).catch((e) => setError(displayError(e)))
   }, [])
 
   return (
