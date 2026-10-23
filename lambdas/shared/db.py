@@ -573,7 +573,8 @@ def drop_playground(user_id):
 
     Safe to run again, and safe on a tenant that was only partly created. DROP DATABASE removes
     every object in the tenant's database at once, so the number of objects no longer matters.
-    A tenant left from the old design (schema and role in the master's database) is removed too.
+    A tenant left from the old design (schema and role in the master's database) is removed too,
+    in batches when its schema holds more objects than one transaction can lock.
     """
     name = tenant_name(user_id)
     _drop_legacy(user_id)
@@ -602,6 +603,96 @@ def drop_playground(user_id):
         conn.close()
 
 
+# Number of objects a role owns in this database (tables, functions, large objects, ...).
+OWNED_COUNT_SQL = (
+    "SELECT count(*) FROM pg_shdepend d"
+    " WHERE d.refclassid = 'pg_authid'::regclass AND d.refobjid = :role::regrole AND d.deptype = 'o'"
+    " AND d.dbid = (SELECT oid FROM pg_database WHERE datname = current_database())"
+)
+# Kinds of object, as pg_identify_object names them, that the batched drop removes one by one.
+# Every name except 'large object' is also valid after DROP.
+BATCH_DROP_KINDS = ("table", "view", "materialized view", "sequence", "foreign table",
+                    "function", "procedure", "aggregate", "type", "large object")
+# Objects per transaction. One table needs about ten locks (indexes, TOAST, row type), and the
+# default lock table of PostgreSQL 16 holds 6400.
+DROP_BATCH_SIZE = 100
+LOCK_TABLE_FULL = "53200"  # out_of_memory: the shared lock table is full
+
+
+def _drop_batch_sql(role_name):
+    """One batch: drop the newest objects the role owns, each in its own subtransaction.
+
+    Newest first, because an object that others depend on is normally older than they are: a
+    table is dropped after its views and its inheritance children, so no single DROP has to lock
+    thousands of dependents. An object that belongs to another one (the sequence of an identity
+    column) is left out; it goes with its owner. A DROP that still fails is skipped, and the
+    object is left for a later batch or for the final DROP SCHEMA.
+    """
+    kinds = ", ".join(f"'{kind}'" for kind in BATCH_DROP_KINDS)
+    return (
+        "DO $batch$ DECLARE o record; BEGIN"
+        " FOR o IN SELECT d.objid, i.type, i.identity FROM ("
+        " SELECT s.classid, s.objid FROM pg_shdepend s"
+        f" WHERE s.refclassid = 'pg_authid'::regclass AND s.refobjid = '{role_name}'::regrole"
+        " AND s.deptype = 'o'"
+        " AND s.dbid = (SELECT oid FROM pg_database WHERE datname = current_database())"
+        " AND s.classid IN ('pg_class'::regclass, 'pg_proc'::regclass, 'pg_type'::regclass,"
+        " 'pg_largeobject'::regclass)"
+        " AND NOT EXISTS (SELECT 1 FROM pg_depend x"
+        " WHERE x.classid = s.classid AND x.objid = s.objid AND x.deptype = 'i')"
+        f" ORDER BY s.objid DESC LIMIT {DROP_BATCH_SIZE}) d"
+        " CROSS JOIN LATERAL pg_identify_object(d.classid, d.objid, 0) i"
+        f" WHERE i.type IN ({kinds})"
+        " LOOP"
+        " BEGIN"
+        " IF o.type = 'large object' THEN PERFORM lo_unlink(o.objid);"
+        " ELSE EXECUTE format('DROP %s IF EXISTS %s CASCADE', o.type, o.identity);"
+        " END IF;"
+        " EXCEPTION WHEN OTHERS THEN NULL;"
+        " END;"
+        " END LOOP; END $batch$"
+    )
+
+
+def _drop_owned_in_batches(role_name):
+    """Remove what an old-design role owns in the master's database, in small committed batches.
+
+    DROP SCHEMA ... CASCADE locks every object it removes, all in one transaction. A tenant of the
+    old design that owns more objects than the lock table holds makes it fail with SQLSTATE 53200.
+    Each batch here commits by itself (autocommit, no BEGIN), so the work that is done stays done
+    if a later batch or the Lambda times out, and the next attempt continues from there.
+    pg_identify_object quotes the names, so a table name chosen by the tenant cannot change the
+    DROP statement. The caller has checked that the role exists.
+    """
+    conn = master()
+    try:
+        conn.run(f"GRANT {role_name} TO CURRENT_USER")
+        batch = _drop_batch_sql(role_name)
+        left = conn.run(OWNED_COUNT_SQL, role=role_name)[0][0]
+        while left:
+            conn.run(batch)
+            before, left = left, conn.run(OWNED_COUNT_SQL, role=role_name)[0][0]
+            if left >= before:  # what remains is of a kind the batch does not drop
+                break
+    finally:
+        conn.close()
+
+
+def _drop_legacy_schema(conn, schema, role):
+    """DROP SCHEMA ... CASCADE, falling back to batches when one transaction cannot lock it all.
+
+    role is the old-design role that owns the schema's objects, or None when it no longer exists.
+    Without a role the objects cannot be found through pg_shdepend, so the error is raised.
+    """
+    try:
+        conn.run(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+    except pg8000.exceptions.DatabaseError as exc:
+        if role is None or _sqlstate(exc) != LOCK_TABLE_FULL:
+            raise
+        _drop_owned_in_batches(role)
+        conn.run(f"DROP SCHEMA IF EXISTS {schema} CASCADE")  # a second 53200 is raised
+
+
 def _drop_legacy(user_id):
     """Remove schema user_<uid> and role r_<uid> of the old design, if the server still has them."""
     validate_user_id(user_id)
@@ -612,7 +703,7 @@ def _drop_legacy(user_id):
         if role_exists:
             conn.run(f"GRANT {role} TO CURRENT_USER")
             conn.run(TERMINATE_SQL, role=role)
-        conn.run(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+        _drop_legacy_schema(conn, schema, role if role_exists else None)
         if not role_exists:
             return
         home = conn.run("SELECT current_database()")[0][0]

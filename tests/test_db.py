@@ -119,13 +119,15 @@ class FakeCluster:
     """
 
     def __init__(self, roles=(), databases=(), role_databases=(), owners=None, regrants=None,
-                 public_create=None, fail=None):
+                 public_create=None, fail=None, fail_once=None, owned_counts=()):
         self.roles, self.databases = set(roles), set(databases)
         self.role_databases = list(role_databases)
         self.owners = owners or {}        # database -> owners of objects the role holds privileges on
         self.regrants = regrants or {}    # database -> [(large object oid, grantor)]
         self.public_create = iter(public_create or [])
         self.fail = fail or {}            # statement prefix -> exception
+        self.fail_once = dict(fail_once or {})  # statement prefix -> exceptions raised in turn
+        self.owned_counts = iter(owned_counts)  # answers to OWNED_COUNT_SQL, in turn
         self.log = []                     # (database, sql)
         self.connections = []
 
@@ -137,6 +139,11 @@ class FakeCluster:
             for prefix, exc in self.fail.items():
                 if sql.startswith(prefix):
                     raise exc
+            for prefix, queue in self.fail_once.items():
+                if sql.startswith(prefix) and queue:
+                    raise queue.pop(0)
+            if sql == db.OWNED_COUNT_SQL:
+                return [[next(self.owned_counts)]]
             if sql == db.ROLE_EXISTS_SQL:
                 return [[1]] if params["role"] in self.roles else []
             if sql == db.DATABASE_EXISTS_SQL:
@@ -412,6 +419,62 @@ class TestDbDropPlayground(unittest.TestCase):
         self.assertIn(f"DROP SCHEMA IF EXISTS user_{UID} CASCADE", cluster.statements(None))
         legacy_role_steps = (f"GRANT r_{UID}", f"DROP OWNED BY r_{UID}", f"DROP ROLE IF EXISTS r_{UID}")
         self.assertFalse([sql for sql in cluster.statements() if sql.startswith(legacy_role_steps)])
+
+    def test_an_old_schema_too_big_for_one_transaction_is_removed_in_batches(self):
+        legacy = f"r_{UID}"
+        full = DatabaseError({"C": "53200", "M": "out of shared memory"})
+        cluster = FakeCluster(roles=[legacy, TENANT], fail_once={"DROP SCHEMA": [full]},
+                              owned_counts=[250, 150, 50, 0])
+        self.drop(cluster)
+
+        everything = cluster.statements()
+        batch = db._drop_batch_sql(legacy)
+        self.assertEqual(everything.count(batch), 3)
+        self.assertEqual(everything.count(f"DROP SCHEMA IF EXISTS user_{UID} CASCADE"), 2)
+        last_batch = max(i for i, sql in enumerate(everything) if sql == batch)
+        retry = max(i for i, sql in enumerate(everything) if sql.startswith("DROP SCHEMA"))
+        self.assertLess(last_batch, retry)
+        self.assertNotIn("BEGIN", everything[:retry])  # each batch commits by itself
+        in_order(self, everything[retry:], (f"DROP OWNED BY {legacy}", f"DROP ROLE IF EXISTS {legacy}",
+                                            f"DROP DATABASE IF EXISTS {TENANT} WITH (FORCE)"))
+        self.assertTrue(cluster.all_closed())
+
+    def test_old_schema_batches_stop_when_they_remove_nothing_and_the_error_is_raised(self):
+        def full():
+            return DatabaseError({"C": "53200", "M": "out of shared memory"})
+        cluster = FakeCluster(roles=[f"r_{UID}", TENANT], fail_once={"DROP SCHEMA": [full(), full()]},
+                              owned_counts=[40, 40])
+        with self.assertRaises(DatabaseError):
+            self.drop(cluster)
+        self.assertEqual(cluster.statements().count(db._drop_batch_sql(f"r_{UID}")), 1)
+        self.assertFalse([sql for sql in cluster.statements() if sql.startswith(("DROP DATABASE", "DROP ROLE"))])
+        self.assertTrue(cluster.all_closed())
+
+    def test_other_errors_on_the_old_schema_are_raised_without_batches(self):
+        busy = DatabaseError({"C": "2BP01", "M": "cannot drop schema because other objects depend on it"})
+        cluster = FakeCluster(roles=[f"r_{UID}", TENANT], fail_once={"DROP SCHEMA": [busy]})
+        with self.assertRaises(DatabaseError):
+            self.drop(cluster)
+        self.assertNotIn(db.OWNED_COUNT_SQL, cluster.statements())
+
+    def test_without_an_old_role_a_full_lock_table_is_raised(self):
+        full = DatabaseError({"C": "53200", "M": "out of shared memory"})
+        cluster = FakeCluster(roles=[TENANT], fail_once={"DROP SCHEMA": [full]})
+        with self.assertRaises(DatabaseError):
+            self.drop(cluster)
+        self.assertNotIn(db.OWNED_COUNT_SQL, cluster.statements())
+
+    def test_old_schema_batch_drops_by_the_name_postgresql_quoted(self):
+        role = f"r_{UID}"
+        sql = db._drop_batch_sql(role)
+        self.assertIn("pg_identify_object(d.classid, d.objid, 0)", sql)
+        self.assertIn("format('DROP %s IF EXISTS %s CASCADE', o.type, o.identity)", sql)
+        self.assertIn("lo_unlink(o.objid)", sql)
+        self.assertIn(f"'{role}'::regrole", sql)
+        self.assertIn(f"ORDER BY s.objid DESC LIMIT {db.DROP_BATCH_SIZE}", sql)
+        self.assertIn("x.deptype = 'i'", sql)
+        self.assertIn("EXCEPTION WHEN OTHERS THEN NULL", sql)
+        self.assertNotIn(":", sql.replace("::", ""))  # nothing pg8000 would read as a :name placeholder
 
     def test_a_failed_release_rolls_back_and_keeps_the_role(self):
         cluster = FakeCluster(roles=[TENANT], fail={"DROP OWNED": RuntimeError("still owns objects")})

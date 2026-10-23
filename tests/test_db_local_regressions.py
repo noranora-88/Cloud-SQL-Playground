@@ -157,6 +157,7 @@ class LocalDatabaseRegressions(unittest.TestCase):
     def test_a_tenant_of_the_old_design_is_dropped_with_its_schema_and_role(self):
         # Before 2026-10-22: schema user_<uid> and role r_<uid> in the master's database.
         uid = "c0dec0de0003"
+        self.addCleanup(db.drop_playground, uid)  # a failure part way leaves nothing for the next run
         conn = db.master()
         try:
             conn.run(f"CREATE ROLE r_{uid} LOGIN PASSWORD 'old_design_only'")
@@ -166,6 +167,37 @@ class LocalDatabaseRegressions(unittest.TestCase):
             conn.run(f"SET ROLE r_{uid}")
             conn.run(f"CREATE TABLE user_{uid}.students (id int)")
             conn.run("RESET ROLE")
+        finally:
+            conn.close()
+        db.drop_playground(uid)
+        conn = db.master()
+        try:
+            self.assertEqual(conn.run("SELECT count(*) FROM pg_roles WHERE rolname = :r", r=f"r_{uid}"), [[0]])
+            self.assertEqual(conn.run("SELECT count(*) FROM pg_namespace WHERE nspname = :s", s=f"user_{uid}"), [[0]])
+        finally:
+            conn.close()
+
+    def test_an_old_design_tenant_too_big_for_one_transaction_is_still_dropped(self):
+        # More objects than the shared lock table holds: DROP SCHEMA ... CASCADE alone fails with
+        # SQLSTATE 53200, so drop_playground must remove them in batches first.
+        uid = "c0dec0de0004"
+        self.addCleanup(db.drop_playground, uid)  # a failure part way leaves nothing for the next run
+        conn = db.master()
+        try:
+            conn.run(f"CREATE ROLE r_{uid} LOGIN PASSWORD 'old_design_only'")
+            conn.run(f"GRANT r_{uid} TO CURRENT_USER")
+            conn.run(f"CREATE SCHEMA user_{uid}")
+            conn.run(f"GRANT USAGE, CREATE ON SCHEMA user_{uid} TO r_{uid}")
+            conn.run(f"SET ROLE r_{uid}")
+            for start in range(0, 3000, 200):  # each batch commits, so creating them fits
+                conn.run(f"DO $$ BEGIN FOR i IN {start}..{start + 199} LOOP"
+                         f" EXECUTE format('CREATE TABLE user_{uid}.t%s (id text PRIMARY KEY)', i);"
+                         " END LOOP; END $$")
+            conn.run("RESET ROLE")
+            # Positive control: the plain drop really runs out of locks on this server.
+            with self.assertRaises(db.pg8000.exceptions.DatabaseError) as raised:
+                conn.run(f"DROP SCHEMA user_{uid} CASCADE")
+            self.assertEqual(raised.exception.args[0].get("C"), "53200")
         finally:
             conn.close()
         db.drop_playground(uid)
