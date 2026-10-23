@@ -132,12 +132,13 @@ def classify_rejection(status, payload):
     """Which layer answered: 'db-privilege', 'guard', 'accepted' or 'other'.
 
     db-privilege: HTTP 400 with SQLSTATE 42501 (PostgreSQL insufficient_privilege, relayed by the Router).
-    guard: HTTP 403 from the Router's DISALLOWED_PATTERN regex, before the database was reached.
+    guard: the Router's own 403 (status "error", error starting "Security check failed:", no code), sent by
+    DISALLOWED_PATTERN before the database was reached. Any other 403 (gateway, authorizer) is 'other'.
     accepted: HTTP 200, the statement ran. other: anything else (syntax error, timeout, 5xx ...).
     """
     if status == 400 and isinstance(payload, dict) and payload.get("code") == "42501":
         return "db-privilege"
-    if status == 403:
+    if status == 403 and isinstance(payload, dict) and payload.get("status") == "error"             and str(payload.get("error", "")).startswith("Security check failed:") and "code" not in payload:
         return "guard"
     if status == 200:
         return "accepted"

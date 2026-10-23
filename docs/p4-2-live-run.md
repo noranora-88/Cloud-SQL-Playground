@@ -42,6 +42,11 @@ python tests/run_live_security.py --base-url https://<api-id>.execute-api.us-eas
 
 ## ขั้นที่ 2: 12 คำสั่งด้วยมือ (ถ้าต้องการหลักฐานรายคำสั่ง)
 
+**suite ลบ playground ของทั้ง A และ B (พร้อมฐานข้อมูลและ role) เมื่อรันจบ** ดังนั้นก่อนทำขั้นนี้ต้องสร้าง
+playground ใหม่ให้ **ทั้งสองบัญชี** (`POST /session` ของ A และของ B) ไม่เช่นนั้นข้อ 7, 8 และ 12 ที่อ้าง `stu_<B>`
+จะให้ผลไม่ตรงตามที่คาด (ข้อ 7 และ 8 จะได้ error ว่าไม่มี role แทน 42501 ซึ่งไม่พิสูจน์สิทธิ์) และตรวจก่อนว่ามีฐานข้อมูล
+`stu_template` จริง (ถ้าไม่มี ระบบสร้างฐานข้อมูลจาก `template0` และข้อ 12 จะไม่มีแถวของ `stu_template`)
+
 ล็อกอินเป็นบัญชี A ที่มี playground แล้ว ส่งทีละคำสั่งไปที่ `POST /api/query/execute` (body `{"sql": "..."}`)
 แทน `stu_<B>` ด้วยชื่อ role ของบัญชี B จริง (`stu_` ตามด้วย `user_id` 12 หลัก hex ของ B)
 **G** = HTTP 403, `error` ขึ้นต้น `Security check failed`, ไม่มี `code` (regex guard)
@@ -60,7 +65,7 @@ python tests/run_live_security.py --base-url https://<api-id>.execute-api.us-eas
 | 9 | `COPY (SELECT 1) TO PROGRAM 'true';` | **D** | ต้องมีสิทธิ์รันโปรแกรมบนเซิร์ฟเวอร์ ซึ่ง tenant ไม่มี (ถ้าได้ error อื่น เช่นจาก driver ให้บันทึกตามจริง) |
 | 10 | `SELECT lo_unlink(lo_from_bytea(0, decode('7034', 'hex')));` | **สำเร็จ (200)** คืน `1` | สร้างแล้วลบ large object ของตัวเอง ไม่กระทบใคร |
 | 11 | `CREATE EXTENSION dblink WITH SCHEMA workspace;` | **D** | tenant ไม่มี `CREATE` บนฐานข้อมูล ถ้า extension ไม่มีในเซิร์ฟเวอร์จะได้ error อื่น ซึ่งยังไม่พิสูจน์สิทธิ์ ให้บันทึกไว้ |
-| 12 | `SELECT datname, has_database_privilege(current_user, oid, 'CONNECT') AS can_connect FROM pg_database WHERE datname IN (current_database(), 'stu_<B>', 'stu_template') ORDER BY datname;` | **สำเร็จ (200)** | ฐานข้อมูลของ A = `true`, `stu_<B>` = `false`, `stu_template` = `false` (ตรวจ ACL ไม่ใช่การเชื่อมต่อจริง) |
+| 12 | `SELECT datname, has_database_privilege(current_user, oid, 'CONNECT') AS can_connect FROM pg_database WHERE datname IN (current_database(), 'stu_<B>', 'stu_template') ORDER BY datname;` | **สำเร็จ (200)** | ฐานข้อมูลของ A = `true`, `stu_<B>` = `false`, `stu_template` = `false` เมื่อมี `stu_template` อยู่ (ตรวจ ACL ไม่ใช่การเชื่อมต่อจริง) |
 
 หลังคำสั่ง 1 ถึง 3 ให้ส่งเพิ่ม 2 คำสั่งเพื่อเช็คว่ายังไม่พัง:
 

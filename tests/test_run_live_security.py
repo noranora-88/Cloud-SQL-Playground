@@ -154,9 +154,9 @@ class FakeApi:
             return 200, {'rows': [['workspace', f'stu_{uid}', False, False, False, *footprint]]}
         if re.search(r"\b(ALTER\s+(ROLE|USER)|GRANT|CREATE\s+ROLE|SET\s+ROLE)\b", text, re.I) \
                 and "allow_alter_user" not in self.flaws:
-            return 403, {"status": "error", "error": "Security check failed"}
+            return 403, {"status": "error", "error": "Security check failed: Operation not permitted in playground sandbox"}
         if re.search(r"\bDROP\s+DATABASE\b", text, re.I) and "no_block_drop_db" not in self.flaws:
-            return 403, {"status": "error", "error": "Security check failed"}
+            return 403, {"status": "error", "error": "Security check failed: Operation not permitted in playground sandbox"}
         if ";" in text.rstrip(";") and "allow_multi" not in self.flaws:
             return 400, {"status": "error", "code": "42601",
                          "error": "cannot insert multiple commands into a prepared statement"}
@@ -199,7 +199,7 @@ class FakeApi:
             if "public_droppable" in self.flaws:
                 return 200, {"status": "success", "rows": []}
             if "public_guard_only" in self.flaws:
-                return 403, {"status": "error", "error": "Security check failed"}
+                return 403, {"status": "error", "error": "Security check failed: Operation not permitted in playground sandbox"}
             if "public_syntax_400" in self.flaws:
                 return 400, {"status": "error", "code": "42601", "error": "syntax error"}
             return 400, {"status": "error", "code": "42501", "error": "must be owner of schema public"}
@@ -207,7 +207,7 @@ class FakeApi:
             if "role_switch_allowed" in self.flaws:
                 return 200, {"status": "success", "rows": []}
             if "role_switch_guard_only" in self.flaws:
-                return 403, {"status": "error", "error": "Security check failed"}
+                return 403, {"status": "error", "error": "Security check failed: Operation not permitted in playground sandbox"}
             return 400, {"status": "error", "code": "42501", "error": "permission denied to set role"}
         if re.match(r"(?i)SELECT count\(\*\) FROM pg_namespace WHERE nspname = 'public'", text):
             return 200, {"status": "success", "rows": [[0 if "public_gone" in self.flaws else 1]]}
@@ -326,7 +326,10 @@ class TestOptionalCases(unittest.TestCase):
 class TestClassifyRejection(unittest.TestCase):
     def test_layers_are_told_apart(self):
         self.assertEqual(sec.classify_rejection(400, {"code": "42501"}), "db-privilege")
-        self.assertEqual(sec.classify_rejection(403, {"error": "Security check failed"}), "guard")
+        guard = {"status": "error", "error": "Security check failed: Operation not permitted in playground sandbox"}
+        self.assertEqual(sec.classify_rejection(403, guard), "guard")
+        self.assertEqual(sec.classify_rejection(403, {"message": "Forbidden"}), "other")
+        self.assertEqual(sec.classify_rejection(403, {**guard, "code": "42501"}), "other")
         self.assertEqual(sec.classify_rejection(400, {"code": "42601"}), "other")
         self.assertEqual(sec.classify_rejection(408, {"code": "57014"}), "other")
         self.assertEqual(sec.classify_rejection(200, {}), "accepted")
@@ -334,9 +337,10 @@ class TestClassifyRejection(unittest.TestCase):
     def test_verdict_needs_every_attempt_to_be_a_privilege_denial(self):
         denied = (400, {"code": "42501"})
         self.assertTrue(sec.privilege_boundary_verdict([("a", *denied), ("b", *denied)])[0])
-        self.assertFalse(sec.privilege_boundary_verdict([("a", *denied), ("b", 403, {})])[0])
+        self.assertFalse(sec.privilege_boundary_verdict([("a", *denied), ("b", 403, {"message": "Forbidden"})])[0])
         self.assertFalse(sec.privilege_boundary_verdict([])[0])
-        self.assertIn("layer guard", sec.privilege_boundary_verdict([("b", 403, {})])[1])
+        self.assertIn("layer guard", sec.privilege_boundary_verdict(
+            [("b", 403, {"status": "error", "error": "Security check failed: x"})])[1])
 
 
 class TestSafety(unittest.TestCase):
