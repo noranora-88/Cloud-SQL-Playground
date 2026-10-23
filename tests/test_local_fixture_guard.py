@@ -19,25 +19,27 @@ class LocalFixtureGuard(unittest.TestCase):
         try:
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 system.start()
-                connection = system.db.master()
+                # A tenant database left behind with an enum in it: the runners must not take it
+                # for an empty fixture and clean it up.
+                system.db.create_playground(UIDS[0], "unused-fixture-password")
+                connection = system.db.master(database=system.db.tenant_name(UIDS[0]))
                 try:
-                    connection.run(f'CREATE SCHEMA user_{UIDS[0]}')
-                    connection.run(f"CREATE TYPE user_{UIDS[0]}.keep_enum AS ENUM ('safe')")
+                    connection.run("CREATE TYPE workspace.keep_enum AS ENUM ('safe')")
                 finally:
                     connection.close()
                 result = runner('http://127.0.0.1:4180',
                     {'A': ('student1@test.com', 'Demo#2026'), 'B': ('student2@test.com', 'Demo#2026')}, '0' * 40)
             self.assertIn(UIDS[0], system.playgrounds.items)  # Unconfirmed created session preserved.
-            connection = system.db.master()
+            connection = system.db.master(database=system.db.tenant_name(UIDS[0]))
             try:
                 self.assertEqual(connection.run(
                     'SELECT count(*) FROM pg_type t JOIN pg_namespace n ON n.oid=t.typnamespace '
-                    'WHERE n.nspname=:schema AND t.typname=\'keep_enum\'', schema=f'user_{UIDS[0]}'), [[1]])
+                    'WHERE n.nspname=:schema AND t.typname=\'keep_enum\'', schema='workspace'), [[1]])
             finally:
                 connection.close()
             return result
         finally:
-            # This test explicitly owns the schema/enum it created; cleanup is safe here.
+            # This test explicitly owns the database/enum it created; cleanup is safe here.
             system.close()
 
     def test_shared_acceptance_preserves_dangling_enum(self):

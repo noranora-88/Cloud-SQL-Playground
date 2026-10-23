@@ -42,20 +42,22 @@ class ProvisioningLabTests(unittest.TestCase):
         delete_secret.assert_not_called()
         resource.assert_not_called()
 
-    def test_verify_rejects_wrong_role_or_schema_and_closes_connection(self):
+    def test_verify_rejects_wrong_role_schema_or_database_and_closes_connection(self):
+        tenant = f"stu_{TEST_USER_ID}"
         cases = (
-            ("r_a11111111111", f"user_{TEST_USER_ID}"),
-            (f"r_{TEST_USER_ID}", "user_a11111111111"),
+            ("stu_a11111111111", "workspace", tenant),
+            (tenant, "public", tenant),
+            (tenant, "workspace", "stu_a11111111111"),
         )
-        for role, schema in cases:
-            with self.subTest(role=role, schema=schema), patch.dict(
+        for role, schema, database in cases:
+            with self.subTest(role=role, schema=schema, database=database), patch.dict(
                 lab_test.os.environ,
                 {"DB_HOST": "localhost", "DB_SECRET_NAME": "test", "PLAYGROUNDS_TABLE": "test"},
             ), patch.object(
                 lab_test, "get_playground_record", return_value={"status": "ACTIVE"}
             ), patch.object(lab_test.db, "user_conn") as user_conn:
                 conn = Mock()
-                conn.run.return_value = [(role, schema, "10s")]
+                conn.run.return_value = [(role, schema, "10s", database)]
                 user_conn.return_value = conn
 
                 result = lab_test.lambda_handler(
@@ -66,6 +68,18 @@ class ProvisioningLabTests(unittest.TestCase):
                 self.assertEqual(payload(result)["error"], "playground identity mismatch")
                 user_conn.assert_called_once_with(TEST_USER_ID)
                 conn.close.assert_called_once_with()
+
+
+    def test_verify_accepts_the_tenant_in_its_own_database(self):
+        tenant = f"stu_{TEST_USER_ID}"
+        with patch.dict(lab_test.os.environ,
+                        {"DB_HOST": "localhost", "DB_SECRET_NAME": "test", "PLAYGROUNDS_TABLE": "test"}),                 patch.object(lab_test, "get_playground_record", return_value={"status": "ACTIVE"}),                 patch.object(lab_test.db, "user_conn") as user_conn:
+            conn = Mock()
+            conn.run.return_value = [(tenant, "workspace", "10s", tenant)]
+            user_conn.return_value = conn
+            result = lab_test.lambda_handler({"action": "verify", "user_id": TEST_USER_ID}, None)
+        self.assertEqual(result["statusCode"], 200)
+        self.assertEqual(payload(result)["database_name"], tenant)
 
 
 if __name__ == "__main__":

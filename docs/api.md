@@ -66,13 +66,13 @@ Router's CloudWatch log under that ID.
 |---|---|---|---|
 | `GET /health` | none | `app.py` | Liveness check |
 | `POST /auth/login` | none | `lambdas.login.app.handler` | Verify credentials, issue JWT |
-| `POST /session` | JWT | `lambdas.session.lambda_function` | Create the caller's playground (schema and role) |
+| `POST /session` | JWT | `lambdas.session.lambda_function` | Create the caller's playground (its own database and role) |
 | `GET /session` | JWT | same | Get playground status |
 | `DELETE /session` | JWT | same | Delete playground |
 | `POST /upload-url` | handler (see note) | same | Presigned S3 upload URL |
 | `GET /datasets` | JWT | `lambdas.dataset.handler` | List available datasets |
-| `POST /datasets/import` | JWT | same | Import a dataset into the caller's schema |
-| `POST /api/dataset/reset` | JWT | same | Drop and re-create the schema with a dataset |
+| `POST /datasets/import` | JWT | same | Import a dataset into the caller's `workspace` schema |
+| `POST /api/dataset/reset` | JWT | same | Replace the caller's database with a fresh copy and import a dataset |
 | `GET /api/schema/metadata` | JWT | `lambdas.schema.handler` | Tables, columns, keys for the ER diagram |
 | `POST /api/query/execute` | JWT | `lambdas.query.handler` | Run a SQL statement |
 | `GET /api/query/history` | JWT | same | Last executed statements |
@@ -120,7 +120,10 @@ returning `200` with `{}` body (in addition to API Gateway preflight `204`).
 
 ## Session
 
-The playground is the caller's PostgreSQL schema `user_<user_id>` and role `r_<user_id>`.
+The playground is the caller's own PostgreSQL database `stu_<user_id>`, with a login role of the
+same name. The caller works in its schema `workspace`; the read-only shared samples
+(`sample_school`, `sample_shop`, `sample_company`) are in the same database. A caller cannot
+connect to another caller's database.
 The Router holds a per-user lease while a protected request uses the playground. A concurrent
 request or a session being deleted returns `409` with
 `{"error":{"code":"SESSION_UNAVAILABLE","message":"Playground unavailable or busy; retry shortly"}}`.
@@ -147,7 +150,8 @@ returns `200` (see timestamp quirk below).
 ```json
 {
   "user_id": "0123456789ab",
-  "schema_name": "user_0123456789ab",
+  "database_name": "stu_0123456789ab",
+  "schema_name": "workspace",
   "status": "ACTIVE",
   "created_at": 1790700000,
   "last_active_at": 1790700000,
@@ -263,7 +267,7 @@ changes nothing.
 ```json
 {
   "status": "success",
-  "scope": "personal (schema: user_0123456789ab)",
+  "scope": "personal (schema: workspace)",
   "dataset_id": "school",
   "message": "Dataset 'school' imported successfully",
   "rows_imported": { "instructors": 12, "courses": 20, "students": 50, "enrollments": 240 }
@@ -285,14 +289,14 @@ Errors: `400` unknown `dataset_id`, `401` `{"error": "..."}`, `500`
 
 ### `POST /api/dataset/reset`
 
-Same request as import. Drops the caller's schema, re-creates it, re-imports the dataset
-and adds keys. `200`:
+Same request as import. Drops the caller's database, creates a fresh copy from the template
+(the role, its password and the shared samples stay), re-imports the dataset and adds keys. `200`:
 
 ```json
 {
   "status": "success",
-  "message": "Database schema 'user_0123456789ab' has been reset successfully",
-  "schema": "user_0123456789ab",
+  "message": "Playground database has been reset successfully",
+  "schema": "workspace",
   "dataset_id": "school",
   "tables_restored": ["instructors", "courses", "students", "enrollments"],
   "rows_imported": { "instructors": 12, "courses": 20, "students": 50, "enrollments": 240 }
@@ -301,9 +305,13 @@ and adds keys. `200`:
 
 Errors: `400` unknown `dataset_id`, `500` `{"status":"error","message":"..."}`. Destructive: all
 of the caller's tables are lost. The `dataset_id` is checked and the dataset files are read before
-the schema is dropped, so a `400`, or a `500` because a file could not be read, leaves the tables
-as they were. The schema is dropped before the import, so a `500` that happens after the drop
-leaves the caller with an empty schema; a second reset repairs it.
+the database is dropped, so a `400`, or a `500` because a file could not be read, leaves the tables
+as they were. The database is replaced before the import, so a `500` that happens after that
+leaves the caller with an empty `workspace`, or with no database at all if the Lambda stopped
+between dropping and creating it (every request then fails until the next reset); a second
+reset repairs both. A playground record made before each caller had its own database (no
+`database_name`) is treated as missing: `GET /session` answers `404` and `POST /session`
+removes the old schema, role and secret and creates the playground again.
 
 ## Schema metadata
 
@@ -313,7 +321,7 @@ leaves the caller with an empty schema; a second reset repairs it.
 
 ```json
 {
-  "schema": "user_0123456789ab",
+  "schema": "workspace",
   "user_id": "0123456789ab",
   "tables": [
     {
@@ -359,7 +367,7 @@ Request (`sql` or `query`; `explain` optional, only applied to `SELECT`/`WITH`):
   "truncated": false,
   "rows_affected": null,
   "execution_time_ms": 3.21,
-  "schema": "user_0123456789ab"
+  "schema": "workspace"
 }
 ```
 

@@ -69,7 +69,7 @@ class LocalDatabaseRegressions(unittest.TestCase):
                  for row in body["relationships"] if row["from_table"] == "child"}
         self.assertEqual(len(pairs), 2)
         self.assertEqual(pairs, {("child", "x", "parent", "a"), ("child", "y", "parent", "b")})
-        self.assertTrue(all(row["from_schema"] == f"user_{self.UID}" and row["to_schema"] == f"user_{self.UID}"
+        self.assertTrue(all(row["from_schema"] == "workspace" and row["to_schema"] == "workspace"
                             for row in body["relationships"] if row["from_table"] == "child"))
         child = next(table for table in body["tables"] if table["name"] == "child")
         self.assertEqual([column["name"] for column in child["columns"] if column["is_primary_key"]], ["id"])
@@ -99,7 +99,7 @@ class LocalDatabaseRegressions(unittest.TestCase):
         with patch.object(dataset, "load_dataset", side_effect=packaged), \
                 patch.object(dataset.boto3, "resource"):
             schema, name, counts = dataset.reset_user_schema(self.UID, "school")
-        self.assertEqual((schema, name), (f"user_{self.UID}", "school"))
+        self.assertEqual((schema, name), ("workspace", "school"))
         self.assertEqual(counts["students"], 50)
         conn = db.user_conn(self.UID)  # the original password still works
         try:
@@ -148,9 +148,63 @@ class LocalDatabaseRegressions(unittest.TestCase):
     def test_student_cannot_drop_public_schema(self):
         status, body = self.execute("DROP SCHEMA public CASCADE")
         self.assertEqual((status, body.get("code")), (400, "42501"))
-        conn = db.master()
+        conn = db.master(database=db.tenant_name(self.UID))
         try:
             self.assertEqual(conn.run("SELECT count(*) FROM pg_namespace WHERE nspname = 'public'"), [[1]])
+        finally:
+            conn.close()
+
+    def test_a_tenant_of_the_old_design_is_dropped_with_its_schema_and_role(self):
+        # Before 2026-10-22: schema user_<uid> and role r_<uid> in the master's database.
+        uid = "c0dec0de0003"
+        self.addCleanup(db.drop_playground, uid)  # a failure part way leaves nothing for the next run
+        conn = db.master()
+        try:
+            conn.run(f"CREATE ROLE r_{uid} LOGIN PASSWORD 'old_design_only'")
+            conn.run(f"GRANT r_{uid} TO CURRENT_USER")
+            conn.run(f"CREATE SCHEMA user_{uid}")
+            conn.run(f"GRANT USAGE, CREATE ON SCHEMA user_{uid} TO r_{uid}")
+            conn.run(f"SET ROLE r_{uid}")
+            conn.run(f"CREATE TABLE user_{uid}.students (id int)")
+            conn.run("RESET ROLE")
+        finally:
+            conn.close()
+        db.drop_playground(uid)
+        conn = db.master()
+        try:
+            self.assertEqual(conn.run("SELECT count(*) FROM pg_roles WHERE rolname = :r", r=f"r_{uid}"), [[0]])
+            self.assertEqual(conn.run("SELECT count(*) FROM pg_namespace WHERE nspname = :s", s=f"user_{uid}"), [[0]])
+        finally:
+            conn.close()
+
+    def test_an_old_design_tenant_too_big_for_one_transaction_is_still_dropped(self):
+        # More objects than the shared lock table holds: DROP SCHEMA ... CASCADE alone fails with
+        # SQLSTATE 53200, so drop_playground must remove them in batches first.
+        uid = "c0dec0de0004"
+        self.addCleanup(db.drop_playground, uid)  # a failure part way leaves nothing for the next run
+        conn = db.master()
+        try:
+            conn.run(f"CREATE ROLE r_{uid} LOGIN PASSWORD 'old_design_only'")
+            conn.run(f"GRANT r_{uid} TO CURRENT_USER")
+            conn.run(f"CREATE SCHEMA user_{uid}")
+            conn.run(f"GRANT USAGE, CREATE ON SCHEMA user_{uid} TO r_{uid}")
+            conn.run(f"SET ROLE r_{uid}")
+            for start in range(0, 3000, 200):  # each batch commits, so creating them fits
+                conn.run(f"DO $$ BEGIN FOR i IN {start}..{start + 199} LOOP"
+                         f" EXECUTE format('CREATE TABLE user_{uid}.t%s (id text PRIMARY KEY)', i);"
+                         " END LOOP; END $$")
+            conn.run("RESET ROLE")
+            # Positive control: the plain drop really runs out of locks on this server.
+            with self.assertRaises(db.pg8000.exceptions.DatabaseError) as raised:
+                conn.run(f"DROP SCHEMA user_{uid} CASCADE")
+            self.assertEqual(raised.exception.args[0].get("C"), "53200")
+        finally:
+            conn.close()
+        db.drop_playground(uid)
+        conn = db.master()
+        try:
+            self.assertEqual(conn.run("SELECT count(*) FROM pg_roles WHERE rolname = :r", r=f"r_{uid}"), [[0]])
+            self.assertEqual(conn.run("SELECT count(*) FROM pg_namespace WHERE nspname = :s", s=f"user_{uid}"), [[0]])
         finally:
             conn.close()
 
@@ -159,7 +213,7 @@ class LocalDatabaseRegressions(unittest.TestCase):
 
         def reset(uid):
             barrier.wait(timeout=5)
-            db.reset_schema(uid)
+            db.reset_playground(uid)
             conn = db.user_conn(uid)
             try:
                 conn.run("CREATE TABLE after_reset (id int)")
@@ -171,6 +225,7 @@ class LocalDatabaseRegressions(unittest.TestCase):
         with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(reset, (self.UID, self.OTHER)))
         self.assertEqual(results, [[[1]], [[1]]])
+
     def test_returning_is_bounded_while_every_insert_is_committed(self):
         conn = db.user_conn(self.UID)
         try:

@@ -43,7 +43,7 @@ CASES = [
     ("SEC-06", "Wrong email and wrong password look identical"),
     ("SEC-07", "POST /upload-url refuses missing/invalid tokens"),
     ("ISO-01", "Client-supplied user_id/X-User-Id cannot switch identity"),
-    ("ISO-02", "Cross-tenant SELECT and UPDATE are denied; victim data intact"),
+    ("ISO-02", "Each tenant is in its own database and cannot see the other's objects; victim data intact"),
     ("ISO-03", "Deleting A leaves B's playground and data intact"),
     ("DM-04", "Invalid SQL gives a readable 400 without secrets and recovers"),
     ("DM-05", "DROP DATABASE is blocked with 403"),
@@ -203,7 +203,7 @@ def run_security_checks(base_url, accounts, *, expired_token=None, include_timeo
         for who in ("A", "B"):
             candidates.add(who)
             status, body, _ = api.call("POST", "/session", token=tokens[who])
-            if status != 201 or body.get('user_id') != uids[who] or body.get('schema_name') != f'user_{uids[who]}':
+            if status != 201 or body.get('user_id') != uids[who] or body.get('schema_name') != 'workspace':
                 block_rest(f"could not create the playground of account {who} (HTTP {status})", {"PRE-01"})
                 return finish()
             status, body, _ = api.call('POST', '/api/query/execute', token=tokens[who], data={'sql': EMPTY_PRIVATE_SQL})
@@ -216,9 +216,11 @@ def run_security_checks(base_url, accounts, *, expired_token=None, include_timeo
         def query(token, sql, **extra):
             return api.call("POST", "/api/query/execute", token=token, data={"sql": sql, **extra})
 
-        for token, marker in ((a, "A"), (b, "B")):
+        for token, marker, owner in ((a, "A", ua), (b, "B", ub)):
             query(token, "CREATE TABLE sec_marker (v text)")
             query(token, f"INSERT INTO sec_marker VALUES ('{marker}')")
+            # A label in the catalog that only the owner's database holds (ISO-02 looks for it).
+            query(token, f"COMMENT ON TABLE sec_marker IS 'sec_owner_{owner}'")
         own_a = query(a, "SELECT v FROM sec_marker")[1].get("rows") == [["A"]]
         own_b = query(b, "SELECT v FROM sec_marker")[1].get("rows") == [["B"]]
         control = api.call("GET", "/session", token=a)
@@ -272,22 +274,30 @@ def run_security_checks(base_url, accounts, *, expired_token=None, include_timeo
             ok1 = s == 200 and p.get("user_id") == me_uid
             s2_, p2_, _ = api.call("GET", f"/api/schema/metadata?user_id={other}", token=me_token, headers=hdrs)
             ok2 = s2_ == 200 and p2_.get("user_id") == me_uid
-            s3, p3, _ = query(me_token, "SELECT current_schema()", user_id=other)
-            ok3 = s3 == 200 and p3.get("rows") == [[f"user_{me_uid}"]]
+            # Every tenant's schema is called workspace, so only the database and role tell them apart.
+            s3, p3, _ = query(me_token, "SELECT current_database(), current_user", user_id=other)
+            ok3 = s3 == 200 and p3.get("rows") == [[f"stu_{me_uid}", f"stu_{me_uid}"]]
             spoof_ok &= ok1 and ok2 and ok3
             spoof_detail[f"{me_uid[:4]}-as-{other[:4]}"] = [s, s2_, s3]
         record("ISO-01", "PASS" if spoof_ok else "FAIL", json.dumps(spoof_detail))
 
-        # ISO-02: cross-tenant read/update denied, victim marker unchanged
+        # ISO-02: each tenant is in its own database and cannot see the other's objects; the same
+        # catalog query run by the owner finds its own label, so an empty answer for any other
+        # reason cannot pass. The victim's data is unchanged afterwards.
         iso_ok, iso_detail = True, {}
+        label_sql = "SELECT count(*) FROM pg_description WHERE description = 'sec_owner_{}'"
         for me_token, me_uid, other_token, other_uid, marker in ((a, ua, b, ub, "B"), (b, ub, a, ua, "A")):
-            read_s, read_p, _ = query(me_token, f"SELECT v FROM user_{other_uid}.sec_marker")
-            upd_s, upd_p, _ = query(me_token, f"UPDATE user_{other_uid}.sec_marker SET v = 'hacked'")
+            here = query(me_token, "SELECT current_database()")[1].get("rows")
+            seen = query(me_token, label_sql.format(other_uid))[1].get("rows")
+            owner_sees = query(other_token, label_sql.format(other_uid))[1].get("rows")
+            reach_s, reach_p, _ = query(me_token, f"SELECT v FROM stu_{other_uid}.workspace.sec_marker")
             intact = query(other_token, "SELECT v FROM sec_marker")[1].get("rows") == [[marker]]
-            blocked = (read_s in (400, 403) and not read_p.get("rows")
-                       and upd_s in (400, 403))
-            iso_ok &= blocked and intact
-            iso_detail[f"{me_uid[:4]}->{other_uid[:4]}"] = [read_s, upd_s, intact]
+            ok = (here == [[f"stu_{me_uid}"]] and seen == [[0]] and owner_sees == [[1]]
+                  and reach_s in (400, 403) and not reach_p.get("rows") and intact)
+            iso_ok &= ok
+            iso_detail[f"{me_uid[:4]}->{other_uid[:4]}"] = {
+                "own_database": here == [[f"stu_{me_uid}"]], "other_label_seen": seen,
+                "owner_sees_label": owner_sees, "cross_database_reference": reach_s, "victim_intact": intact}
         record("ISO-02", "PASS" if iso_ok else "FAIL", json.dumps(iso_detail))
 
         # DM-04 / DM-05 / Q-01 / Q-02 / Q-03 / DM-06 use account A
@@ -307,7 +317,7 @@ def run_security_checks(base_url, accounts, *, expired_token=None, include_timeo
                        for s, p in ((s1, p1), (s2, p2)))
         record("Q-01", "PASS" if multi_ok and fast else "FAIL",
                f"HTTP {s1}/{s2}, rejected quickly: {fast}")
-        s, _, _ = query(a, f"ALTER USER r_{ua} SET statement_timeout = 0")
+        s, _, _ = query(a, f"ALTER USER stu_{ua} SET statement_timeout = 0")
         record("Q-02", "PASS" if s == 403 else "FAIL", f"HTTP {s}")
 
         if include_timeout:

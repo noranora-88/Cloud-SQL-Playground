@@ -117,7 +117,7 @@ const DATASETS = Object.keys(FIXTURES).map((id) => ({
 }))
 const BLOCKED = /\b(alter\s+system|alter\s+user|drop\s+database|create\s+database|(create|alter|drop)\s+role|grant|revoke|set\s+role|reset\s+role)\b/i
 const sessionBody = (userId, session) => ({
-  user_id: userId, schema_name: `user_${userId}`, status: 'ACTIVE',
+  user_id: userId, database_name: `stu_${userId}`, schema_name: 'workspace', status: 'ACTIVE',
   created_at: session.created_at, last_active_at: session.last_active_at,
   idle_minutes: 30, expires_at: session.last_active_at + 1800,
   warning_at: session.last_active_at + 1500, server_time: now(),
@@ -173,7 +173,7 @@ export async function mockRequest(method, rawPath, body, token) {
     }
     if (method !== 'GET') return R(405, { error: 'รองรับการดูข้อมูลเท่านั้น' })
     if (path === '/admin/users') return R(200, { items: Object.entries(USERS).map(([email, u]) => ({ email, user_id: u.id, role: u.role || 'student' })), next_cursor: null })
-    if (path === '/admin/playgrounds') return R(200, { items: Object.entries(state).filter(([, w]) => w.session).map(([id, w]) => ({ user_id: id, schema_name: `user_${id}`, status: 'ACTIVE', ...w.session })), next_cursor: null })
+    if (path === '/admin/playgrounds') return R(200, { items: Object.entries(state).filter(([, w]) => w.session).map(([id, w]) => ({ user_id: id, database_name: `stu_${id}`, schema_name: 'workspace', status: 'ACTIVE', ...w.session })), next_cursor: null })
     return R(404, { error: 'ไม่พบข้อมูล' })
   }
   const workspace = state[userId] ?? { session: null, dataset: null, history: [] }
@@ -220,7 +220,7 @@ export async function mockRequest(method, rawPath, body, token) {
   }
   if (path === '/api/schema/metadata') {
     const fixture = FIXTURES[workspace.dataset]
-    const schema = `user_${userId}`
+    const schema = 'workspace'  // the user's own schema inside its database stu_<uid>
     const ownTables = (fixture?.tables ?? []).map((t) => ({
       ...t,
       schema,
@@ -267,7 +267,7 @@ export async function mockRequest(method, rawPath, body, token) {
     workspace.session.last_active_at = now()
     record('SUCCESS', { row_count: rows.length })
     const result = { status: 'success', command: 'SELECT', columns, rows,
-      row_count: rows.length, total_rows: rows.length, truncated: false, rows_affected: null, execution_time_ms: 3.2, schema: `user_${userId}` }
+      row_count: rows.length, total_rows: rows.length, truncated: false, rows_affected: null, execution_time_ms: 3.2, schema: 'workspace' }
     if (body.explain) result.explain = [{ Plan: { 'Node Type': 'Mock fixture scan', 'Relation Name': joinSchool03 ? 'enrollments_join_students' : (table?.name ?? 'constant') } }]
     return R(200, result)
   }

@@ -99,7 +99,7 @@ async function create(page, request) {
   expect(response.status()).toBe(201)
   const body = await response.json()
   expect(body.user_id).toBe(state.uid)
-  expect(body.schema_name).toBe(`user_${state.uid}`)
+  expect(body.schema_name).toBe('workspace')
   const metadata = await withLeaseRetry(() => request.get(`${target.api}/api/schema/metadata`,
     { headers: { authorization: `Bearer ${state.token}` }, maxRedirects: 0 }))
   record(state, metadata, 'GET', '/api/schema/metadata')
@@ -107,16 +107,31 @@ async function create(page, request) {
   const schema = await metadata.json()
   // Do not delete a dangling pre-existing schema or a fixture we cannot identify.
   expect(schema.user_id).toBe(state.uid)
-  expect(schema.schema).toBe(`user_${state.uid}`)
+  expect(schema.schema).toBe('workspace')
   expect(schema.tables.every((table) => table.read_only === true)).toBe(true)
   const footprint = await withLeaseRetry(() => request.post(`${target.api}/api/query/execute`,
     { headers: { authorization: `Bearer ${state.token}` }, data: { sql: emptyPrivateSql }, maxRedirects: 0 }))
   record(state, footprint, 'POST', '/api/query/execute')
   expect(footprint.status()).toBe(200)
-  expect((await footprint.json()).rows).toEqual([[`user_${state.uid}`, `r_${state.uid}`, false, false, false, 0, 0, 0, 0]])
+  expect((await footprint.json()).rows).toEqual([['workspace', `stu_${state.uid}`, false, false, false, 0, 0, 0, 0]])
   state.owned = true
   expect(schema.tables).toHaveLength(14)
   await expect(page.getByRole('button', { name: 'รัน SQL', exact: true })).toBeEnabled()
+}
+
+// The Inspector groups tables: the private group (workspace) starts open, the sample groups closed.
+function group(page, title) {
+  return page.locator('.schema-dataset-group').filter({ has: page.getByRole('button', { name: new RegExp(title) }) })
+}
+
+async function openGroup(page, title) {
+  // Below 601px the whole Inspector starts closed.
+  const explorer = page.locator('details.table-explorer')
+  if (!await explorer.evaluate((node) => node.open)) await explorer.locator(':scope > summary').click()
+  await expect(group(page, title), `Inspector has no group "${title}": are the shared samples installed (setup_databases)?`).toHaveCount(1)
+  const toggle = group(page, title).getByRole('button', { name: new RegExp(title) })
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
 }
 
 async function sql(page, value, review = false) {
@@ -167,11 +182,13 @@ test('desktop browser: real login/CORS, shared/private ER, CSV, History reload a
   const titles = page.locator('.er-title').filter({ hasText: /^sample_school\.students$/ })
   await expect(titles).toHaveCount(2)
   expect(new Set(await titles.evaluateAll((nodes) => nodes.map((node) => node.parentElement.getAttribute('transform')))).size).toBe(2)
-  const shared = page.locator('.table-explorer > details').filter({ hasText: 'sample_school.students' }).filter({ hasText: 'อ่านอย่างเดียว' })
+  await openGroup(page, 'ตัวอย่างกลาง: School')
+  const shared = group(page, 'ตัวอย่างกลาง: School').locator('details').filter({ hasText: 'sample_school.students' }).filter({ hasText: 'อ่านอย่างเดียว' })
   await shared.getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true }).click()
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
   await expect(page.getByRole('region', { name: 'ผลลัพธ์ query' }).locator('tbody tr')).toHaveCount(5)
-  const own = page.locator('.table-explorer > details').filter({ hasText: 'sample_school.students' }).filter({ hasNotText: 'อ่านอย่างเดียว' })
+  await openGroup(page, 'พื้นที่ส่วนตัว')
+  const own = group(page, 'พื้นที่ส่วนตัว').locator('details').filter({ hasText: 'sample_school.students' }).filter({ hasNotText: 'อ่านอย่างเดียว' })
   await own.getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true }).click()
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
   await expect(page.getByRole('region', { name: 'ผลลัพธ์ query' }).locator('tbody')).toContainText('99')
@@ -217,7 +234,8 @@ test('mobile browser: company exercises, isolated History and invalid auth redir
   const imported = await importedResponse
   expect(imported.status()).toBe(200)
   expect((await imported.json()).rows_imported).toEqual({ departments: 8, employees: 120, payroll: 1440, projects: 15, project_assignments: 300 })
-  await expect(page.locator('.table-explorer > details')).toHaveCount(19)
+  for (const title of ['พื้นที่ส่วนตัว', 'ตัวอย่างกลาง: School', 'ตัวอย่างกลาง: Shop', 'ตัวอย่างกลาง: Company']) await openGroup(page, title)
+  await expect(page.locator('.schema-dataset-group details')).toHaveCount(19)
   await expect(page.getByRole('button', { name: 'รัน SQL', exact: true })).toBeEnabled()
   await expect(page.getByRole('img', { name: /ER diagram/ })).toBeVisible()
   await page.getByRole('tab', { name: /โจทย์ฝึก/ }).click()

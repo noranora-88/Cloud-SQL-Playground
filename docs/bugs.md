@@ -79,3 +79,10 @@ target to `sqlpg-login`. Person 2's current database helper and PR #12 establish
 role. The `f00d` prefix is only a safety guard for PR #12's direct-invoke Lab
 test IDs; normal authenticated users remain arbitrary 12-character lowercase
 hex IDs.
+
+Update 2026-10-22: the schema-per-user naming above is superseded. Each user
+now has its own database `stu_<user_id>`, a login role of the same name and the
+schema `workspace` (see `database/README.md` for the reason: other users' table
+names and function/view definitions were readable through the catalog). The
+12-hex `user_id` format is unchanged. `drop_playground` still removes a
+leftover `user_<user_id>` schema and `r_<user_id>` role from the old design.

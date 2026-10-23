@@ -47,7 +47,7 @@ Exit code is `1` if any case is `FAIL`. `BLOCKED` means the case did not run and
 | SEC-06 | Wrong email and wrong password give the same 401 and identical body | SEC-06 |
 | SEC-07 | `POST /upload-url` without or with an invalid token returns no upload URL | SEC-07 |
 | ISO-01 | `?user_id=`, `X-User-Id` and a body `user_id` naming the other account never change identity, both directions | ISO-01 |
-| ISO-02 | A cannot `SELECT` or `UPDATE` B's marker table (and vice versa); the marker is intact afterwards | ISO-02 |
+| ISO-02 | A is connected to its own database `stu_<A>`, finds no catalog entry of B's marker table while B finds its own (positive control), cannot reference B's table across databases, and B's marker is intact afterwards (and vice versa) | ISO-02 |
 | ISO-03 | Deleting A leaves B's session and marker intact | ISO-03 |
 | DM-04 | Invalid SQL returns a readable 400 without credentials, and the next query works | DM-04 |
 | DM-05 | `DROP DATABASE playground` returns 403 | DM-05 |

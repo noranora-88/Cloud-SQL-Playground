@@ -38,7 +38,7 @@ class SharedAcceptanceSafety(unittest.TestCase):
 
     def test_dangling_private_tables_are_not_deleted_or_overwritten(self):
         responses = self.preflight() + [
-            (201, {'user_id': 'a11111111111', 'schema_name': 'user_a11111111111'}, 'create-a'),
+            (201, {'user_id': 'a11111111111', 'schema_name': 'workspace'}, 'create-a'),
             (200, {'tables': [{'name': 'keep_me'}]}, 'metadata-a')]
         code, calls, output = self.run_fake(responses)
         self.assertEqual(code, 1)
@@ -47,7 +47,7 @@ class SharedAcceptanceSafety(unittest.TestCase):
 
     def test_unreadable_metadata_does_not_delete_an_unconfirmed_fixture(self):
         responses = self.preflight() + [
-            (201, {'user_id': 'a11111111111', 'schema_name': 'user_a11111111111'}, 'create-a'),
+            (201, {'user_id': 'a11111111111', 'schema_name': 'workspace'}, 'create-a'),
             (500, {'error': 'unavailable'}, 'metadata-a')]
         code, calls, output = self.run_fake(responses)
         self.assertEqual(code, 1)
@@ -58,10 +58,10 @@ class SharedAcceptanceSafety(unittest.TestCase):
         tables = [{'name': f"sample_{name}.{table['name']}", 'read_only': True}
                   for name in ('school', 'shop', 'company') for table in runner.catalog.get_dataset(name)['tables']]
         responses = self.preflight() + [
-            (201, {'user_id': 'a11111111111', 'schema_name': 'user_a11111111111'}, 'create-a'),
-            (200, {'user_id': 'a11111111111', 'schema': 'user_a11111111111', 'tables': tables}, 'metadata-a'),
-            (200, {'rows': [['user_a11111111111', 'r_a11111111111', False, False, False, 0, 0, 0, 0]]}, 'empty-footprint'),
-            (200, {'rows': [['user_a11111111111', 'r_a11111111111', True, False, False]]}, 'role-a'),
+            (201, {'user_id': 'a11111111111', 'schema_name': 'workspace'}, 'create-a'),
+            (200, {'user_id': 'a11111111111', 'schema': 'workspace', 'tables': tables}, 'metadata-a'),
+            (200, {'rows': [['workspace', 'stu_a11111111111', False, False, False, 0, 0, 0, 0]]}, 'empty-footprint'),
+            (200, {'rows': [['workspace', 'stu_a11111111111', True, False, False]]}, 'role-a'),
             (200, {}, 'delete-a'), (404, {}, 'absent-a')]
         code, calls, output = self.run_fake(responses)
         self.assertEqual(code, 1)
@@ -75,9 +75,9 @@ class SharedAcceptanceSafety(unittest.TestCase):
         for footprint in ((0, 1, 0, 1), (0, 0, 2, 1), (0, 0, 0, 1)):
             with self.subTest(footprint=footprint):
                 code, calls, output = self.run_fake(self.preflight() + [
-                    (201, {'user_id': 'a11111111111', 'schema_name': 'user_a11111111111'}, 'create-a'),
-                    (200, {'user_id': 'a11111111111', 'schema': 'user_a11111111111', 'tables': tables}, 'metadata-a'),
-                    (200, {'rows': [['user_a11111111111', 'r_a11111111111', False, False, False, *footprint]]}, 'old-footprint')])
+                    (201, {'user_id': 'a11111111111', 'schema_name': 'workspace'}, 'create-a'),
+                    (200, {'user_id': 'a11111111111', 'schema': 'workspace', 'tables': tables}, 'metadata-a'),
+                    (200, {'rows': [['workspace', 'stu_a11111111111', False, False, False, *footprint]]}, 'old-footprint')])
                 self.assertEqual(code, 1)
                 self.assertFalse(any(call.args[1] == 'DELETE' or call.args[2] == '/datasets/import' for call in calls))
                 self.assertIn('owner must inspect session', output)

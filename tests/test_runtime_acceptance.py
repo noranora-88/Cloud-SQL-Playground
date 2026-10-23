@@ -34,7 +34,7 @@ def preflight():
 
 
 def metadata():
-    return (200, {'user_id': 'aaaaaaaaaaaa', 'schema': 'user_aaaaaaaaaaaa',
+    return (200, {'user_id': 'aaaaaaaaaaaa', 'schema': 'workspace',
         'tables': [{'name': f"sample_{name}.{table['name']}", 'read_only': True}
             for name in ('school', 'shop', 'company') for table in runtime.catalog.get_dataset(name)['tables']]})
 
@@ -59,21 +59,21 @@ class SafetyTests(unittest.TestCase):
         self.assertFalse(any(method != 'GET' and path != '/auth/login' for method, path, _ in calls))
 
     def test_create_identity_mismatch_preserved_not_deleted(self):
-        rows, calls, output = exercise(preflight() + [(201, {'user_id': 'bbbbbbbbbbbb', 'schema_name': 'user_bbbbbbbbbbbb'})])
+        rows, calls, output = exercise(preflight() + [(201, {'user_id': 'bbbbbbbbbbbb', 'schema_name': 'workspace'})])
         self.assertFalse(any(method == 'DELETE' for method, _, _ in calls))
         self.assertEqual(rows[-1]['step'], 'A: owner inspection required')
         self.assertIn('"runtime_acceptance": "FAIL"', output)
 
     def test_existing_private_tables_preserved(self):
-        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'user_aaaaaaaaaaaa'})
-        private = (200, {'user_id': 'aaaaaaaaaaaa', 'schema': 'user_aaaaaaaaaaaa',
+        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'workspace'})
+        private = (200, {'user_id': 'aaaaaaaaaaaa', 'schema': 'workspace',
                         'tables': [{'name': 'valuable', 'read_only': False}]})
         _, calls, output = exercise(preflight() + [create, private])
         self.assertFalse(any(method == 'DELETE' or path == '/api/query/execute' for method, path, _ in calls))
         self.assertIn('Unconfirmed fixture preserved', output)
 
     def test_unreadable_metadata_preserved(self):
-        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'user_aaaaaaaaaaaa'})
+        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'workspace'})
         _, calls, _ = exercise(preflight() + [create, (500, {'error': 'password-secret'})])
         self.assertFalse(any(method == 'DELETE' for method, _, _ in calls))
 
@@ -84,9 +84,9 @@ class SafetyTests(unittest.TestCase):
         self.assertIn('"runtime_acceptance": "BLOCKED"', output)
 
     def test_privileged_role_preserved_before_ownership_confirmation(self):
-        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'user_aaaaaaaaaaaa'})
+        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'workspace'})
         rows, calls, output = exercise(preflight() + [create, metadata(),
-            (200, {'rows': [['user_aaaaaaaaaaaa', 'r_aaaaaaaaaaaa', True, False, False, 0, 0, 0, 0]]})])
+            (200, {'rows': [['workspace', 'stu_aaaaaaaaaaaa', True, False, False, 0, 0, 0, 0]]})])
         self.assertEqual(sum(method == 'DELETE' for method, _, _ in calls), 0)
         queries = [kw['data']['sql'] for _, path, kw in calls if path == '/api/query/execute']
         self.assertEqual(len(queries), 1)
@@ -97,18 +97,18 @@ class SafetyTests(unittest.TestCase):
         self.assertNotRegex(output, r'eyJ[A-Za-z0-9_-]{10,}')
 
     def test_old_enum_function_or_external_owned_object_preserved(self):
-        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'user_aaaaaaaaaaaa'})
+        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'workspace'})
         for footprint in ((0, 1, 0, 1), (0, 0, 2, 1), (0, 0, 0, 1)):
             with self.subTest(footprint=footprint):
                 _, calls, output = exercise(preflight() + [create, metadata(),
-                    (200, {'rows': [['user_aaaaaaaaaaaa', 'r_aaaaaaaaaaaa', False, False, False, *footprint]]})])
+                    (200, {'rows': [['workspace', 'stu_aaaaaaaaaaaa', False, False, False, *footprint]]})])
                 self.assertFalse(any(method == 'DELETE' for method, _, _ in calls))
                 self.assertIn('Unconfirmed fixture preserved', output)
 
     def test_later_failure_cleans_only_footprint_confirmed_fixture(self):
-        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'user_aaaaaaaaaaaa'})
+        create = (201, {'user_id': 'aaaaaaaaaaaa', 'schema_name': 'workspace'})
         _, calls, output = exercise(preflight() + [create, metadata(),
-            (200, {'rows': [['user_aaaaaaaaaaaa', 'r_aaaaaaaaaaaa', False, False, False, 0, 0, 0, 0]]}),
+            (200, {'rows': [['workspace', 'stu_aaaaaaaaaaaa', False, False, False, 0, 0, 0, 0]]}),
             (500, {}), (200, {}), (404, {})])
         self.assertEqual(sum(method == 'DELETE' for method, _, _ in calls), 1)
         self.assertIn('"runtime_acceptance": "FAIL"', output)

@@ -126,21 +126,23 @@ class FakeApi:
         lower = {k.lower(): v for k, v in headers.items()}
         if "trust_header_user" in self.flaws:
             uid = lower.get("x-user-id") or (query.get("user_id") or [None])[0] or body.get("user_id") or uid
+        if "query_trusts_body_user" in self.flaws and path == "/api/query/execute":
+            uid = body.get("user_id") or uid
         if path == "/session":
             if method == "GET":
                 if uid in self.sessions:
-                    return 200, {"status": "ACTIVE", "user_id": uid, "schema_name": f"user_{uid}"}
+                    return 200, {"status": "ACTIVE", "user_id": uid, "schema_name": "workspace"}
                 return 404, {"error": "No active playground found"}
             if method == "POST":
                 self.sessions[uid] = {}
-                return 201, {"status": "ACTIVE", "user_id": uid, "schema_name": f"user_{uid}"}
+                return 201, {"status": "ACTIVE", "user_id": uid, "schema_name": "workspace"}
             if method == "DELETE":
                 if 'cleanup_failure' in self.flaws:
                     return 500, {'error': 'failure'}
                 self.sessions.pop(uid, None)
                 return 200, {"status": "DELETED", "actions": ["schema_dropped"]}
         if path == "/api/schema/metadata":
-            return 200, {"schema": f"user_{uid}", "user_id": uid, "tables": []}
+            return 200, {"schema": "workspace", "user_id": uid, "tables": []}
         if path == "/api/query/execute":
             return self.execute(uid, body.get("sql", ""))
         return 404, {"error": "not found"}
@@ -149,7 +151,7 @@ class FakeApi:
         text = sql.strip()
         if 'pg_shdepend' in text:
             footprint = (0, 0, 2, 1) if 'old_enum' in self.flaws else (0, 0, 0, 0)
-            return 200, {'rows': [[f'user_{uid}', f'r_{uid}', False, False, False, *footprint]]}
+            return 200, {'rows': [['workspace', f'stu_{uid}', False, False, False, *footprint]]}
         if re.search(r"\b(ALTER\s+(ROLE|USER)|GRANT|CREATE\s+ROLE|SET\s+ROLE)\b", text, re.I) \
                 and "allow_alter_user" not in self.flaws:
             return 403, {"status": "error", "error": "Security check failed"}
@@ -171,16 +173,22 @@ class FakeApi:
         if re.match(r"(?i)SELECT v FROM sec_marker", text):
             return 200, {"status": "success", "rows": [[v] for v in tables.get("sec_marker", [])]}
         if re.match(r"(?i)SELECT current_schema\(\)", text):
-            return 200, {"status": "success", "rows": [[f"user_{uid}"]]}
-        match = re.match(r"(?i)(SELECT v FROM|UPDATE) user_([0-9a-f]{12})\.sec_marker", text)
+            return 200, {"status": "success", "rows": [["workspace"]]}
+        if re.match(r"(?i)SELECT current_database\(\), current_user", text):
+            return 200, {"status": "success", "rows": [[f"stu_{uid}", f"stu_{uid}"]]}
+        if re.match(r"(?i)SELECT current_database\(\)", text):
+            return 200, {"status": "success", "rows": [[f"stu_{uid}"]]}
+        match = re.match(r"(?i)COMMENT ON TABLE sec_marker IS 'sec_owner_([0-9a-f]{12})'", text)
         if match:
-            other = match.group(2)
-            if other != uid and "cross_read" not in self.flaws:
-                return 400, {"status": "error", "code": "42501", "error": "permission denied for schema"}
-            if match.group(1).upper() == "UPDATE":
-                self.sessions[other]["sec_marker"] = ["hacked"]
-                return 200, {"status": "success", "rows": []}
-            return 200, {"status": "success", "rows": [[v] for v in self.sessions[other]["sec_marker"]]}
+            tables["label"] = match.group(1)
+            return 200, {"status": "success", "rows": [], "columns": []}
+        match = re.match(r"(?i)SELECT count\(\*\) FROM pg_description WHERE description = 'sec_owner_([0-9a-f]{12})'", text)
+        if match:
+            owner = match.group(1)
+            visible = owner == uid or "cross_read" in self.flaws
+            return 200, {"status": "success", "rows": [[1 if visible and owner in self.sessions else 0]]}
+        if re.match(r"(?i)SELECT v FROM stu_([0-9a-f]{12})\.workspace\.sec_marker", text):
+            return 400, {"status": "error", "code": "0A000", "error": "cross-database references are not implemented"}
         if re.match(r"(?i)CREATE FUNCTION sec_unlimit", text):
             return 200, {"status": "success", "rows": [], "columns": []}
         if "sec_unlimit()" in text and "timeout_resettable" in self.flaws:
@@ -248,6 +256,11 @@ class TestVulnerableApiIsCaught(unittest.TestCase):
 
     def test_client_supplied_user_id_switches_identity(self):
         self.assert_fails("trust_header_user", "ISO-01")
+
+    def test_query_that_runs_as_the_user_id_in_its_body_is_caught(self):
+        # Only the query endpoint trusts the body; /session and metadata stay correct, and every
+        # tenant's schema is called workspace, so only the database and role reveal the switch.
+        self.assert_fails("query_trusts_body_user", "ISO-01")
 
     def test_cross_tenant_read_and_write(self):
         self.assert_fails("cross_read", "ISO-02")

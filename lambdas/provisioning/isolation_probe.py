@@ -1,10 +1,12 @@
-"""Two-tenant isolation probe for the playground PostgreSQL database.
+"""Two-tenant isolation probe for the playground PostgreSQL server.
 
-It provisions two disposable tenants (fixed probe IDs), attempts cross-tenant
-reads, writes and privilege escalation as each tenant's own role, records what
-PostgreSQL answered, then drops the tenants. A third probe ID exists only for the
-teardown check that needs three roles (P18). Passwords are generated in memory
-and never printed. Nothing outside the probe IDs is created or dropped.
+It provisions two disposable tenants (fixed probe IDs), each with its own database,
+attempts to reach the other tenant (log in to its database, find its objects or
+their definitions, escalate privileges) as each tenant's own role, records what
+PostgreSQL answered, then drops the tenants. The third probe ID is not created; it
+stays in the list so that --cleanup-only also removes it if an older run left it.
+Passwords are generated in memory and never printed. Nothing outside the probe IDs
+is created or dropped.
 
 Local (Docker PostgreSQL, see database/README.md for the environment variables):
     python -m lambdas.provisioning.isolation_probe --run
@@ -22,6 +24,7 @@ import secrets
 import sys
 
 from pg8000.exceptions import DatabaseError
+from pg8000.native import identifier
 
 from lambdas.shared import db
 
@@ -56,26 +59,20 @@ def is_remote():
 def existing_probe_objects():
     conn = db.master()
     try:
-        names = [f"r_{uid}" for uid in PROBE_IDS]
-        schemas = [f"user_{uid}" for uid in PROBE_IDS]
+        names = [db.tenant_name(uid) for uid in PROBE_IDS]
         roles = conn.run(
             "SELECT rolname FROM pg_roles WHERE rolname = ANY(:n)", n=names
         )
-        spaces = conn.run(
-            "SELECT nspname FROM pg_namespace WHERE nspname = ANY(:n)", n=schemas
+        databases = conn.run(
+            "SELECT datname FROM pg_database WHERE datname = ANY(:n)", n=names
         )
-        return [r[0] for r in roles] + [s[0] for s in spaces]
+        return [r[0] for r in roles] + [d[0] for d in databases]
     finally:
         conn.close()
 
 
 def cleanup():
     """Drop the probe tenants (safe to repeat); try every tenant before reporting a failure."""
-    master = db.master()
-    try:
-        master.run("DROP TABLE IF EXISTS public.probe_public")
-    finally:
-        master.close()
     first_error = None
     for uid in PROBE_IDS:
         try:
@@ -86,9 +83,14 @@ def cleanup():
         raise first_error
 
 
+# Text planted in the definitions of tenant B's objects; tenant A must not find it anywhere.
+MARKER = "probe_marker_b"
+
+
 def run_probe():
     """Run every check and return a list of result dicts."""
-    a, b, c = PROBE_IDS
+    a, b, _ = PROBE_IDS
+    name = {uid: db.tenant_name(uid) for uid in PROBE_IDS}
     leftovers = existing_probe_objects()
     if leftovers:
         raise RuntimeError(
@@ -107,8 +109,31 @@ def run_probe():
     passwords = {uid: secrets.token_urlsafe(18) for uid in PROBE_IDS}
     conns = {}
 
-    def open_as(uid):
-        return db.connect(user=f"r_{uid}", password=passwords[uid])
+    def open_as(uid, database=None):
+        """Log in as the tenant, to its own database unless another one is named.
+
+        Locally the tenant logs in where db.user_conn would (LOCAL_USER_HOST/PORT), not at the
+        DB_HOST/DB_PORT defaults, which may be another PostgreSQL on the same machine.
+        """
+        where = {} if os.environ.get("DB_SECRET_NAME") else {
+            "host": os.environ.get("LOCAL_USER_HOST", "127.0.0.1"),
+            "port": int(os.environ.get("LOCAL_USER_PORT", "5432"))}
+        return db.connect(user=name[uid], password=passwords[uid], database=database or name[uid], **where)
+
+    def connect_state(uid, database):
+        """None if the tenant could log in to ``database``, else the SQLSTATE it was refused with."""
+        try:
+            open_as(uid, database).close()
+        except DatabaseError as exc:
+            return sqlstate(exc) or "unknown"
+        return None
+
+    def master_value(sql, **params):
+        master = db.master()
+        try:
+            return master.run(sql, **params)[0][0]
+        finally:
+            master.close()
 
     try:
         for uid in (a, b):
@@ -116,7 +141,7 @@ def run_probe():
         for uid in (a, b):
             conns[uid] = open_as(uid)
 
-        # P01 own-schema read/write
+        # P01 own-database read/write
         own_ok = True
         for uid, marker in ((a, "A"), (b, "B")):
             conns[uid].run("CREATE TABLE probe_t (id integer, v text)")
@@ -124,23 +149,60 @@ def run_probe():
             own_ok = own_ok and conns[uid].run("SELECT v FROM probe_t") == [[marker]]
         record("P01", "Each tenant creates, writes and reads its own table", own_ok)
 
-        # P02-P04 cross-tenant read, write and DDL, both directions
-        for cid, title, statements in (
-            ("P02", "Cross-tenant SELECT denied (A->B and B->A)",
-             lambda o: [f"SELECT * FROM user_{o}.probe_t"]),
-            ("P03", "Cross-tenant INSERT/UPDATE/DELETE/DROP denied",
-             lambda o: [f"INSERT INTO user_{o}.probe_t VALUES (2, 'x')",
-                        f"UPDATE user_{o}.probe_t SET v = 'x'",
-                        f"DELETE FROM user_{o}.probe_t",
-                        f"DROP TABLE user_{o}.probe_t"]),
-            ("P04", "CREATE TABLE inside another tenant's schema denied",
-             lambda o: [f"CREATE TABLE user_{o}.probe_x (id integer)"]),
-        ):
-            states = {}
-            for me, other in ((a, b), (b, a)):
-                for sql in statements(other):
-                    states[f"{me[-1]}->{other[-1]}: {sql.split()[0]}"] = attempt(conns[me], sql)
-            record(cid, title, all(s == DENIED for s in states.values()), json.dumps(states))
+        # P02 a tenant cannot log in to another tenant's database, both directions
+        states = {f"{me[-1]}->{other[-1]}": connect_state(me, name[other]) for me, other in ((a, b), (b, a))}
+        record("P02", "Logging in to another tenant's database denied (A->B and B->A)",
+               all(s == DENIED for s in states.values()), json.dumps(states))
+
+        # P03 nor to the template or to any other database the master owns (setup closes them)
+        home = master_value("SELECT current_database()")
+        template_exists = bool(master_value("SELECT count(*) FROM pg_database WHERE datname = :d",
+                                            d=db.TEMPLATE_DATABASE))
+        master_conn = db.master()
+        try:
+            others = master_conn.run(
+                "SELECT datname, pg_get_userbyid(datdba) = current_user FROM pg_database"
+                " WHERE datallowconn AND datname NOT IN (:a, :b) ORDER BY datname", a=name[a], b=name[b])
+        finally:
+            master_conn.close()
+        owned = [d for d, mine in others if mine and not db.TENANT_NAME_RE.fullmatch(d)]
+        states = {d: connect_state(a, d) for d in owned}
+        record("P03", "Logging in to the template and to the other databases the master owns denied",
+               template_exists and home in states and all(s == DENIED for s in states.values()),
+               f"template_exists={template_exists}, {json.dumps(states)} "
+               "(run lambdas.provisioning.setup_databases first)")
+        # P21 databases the master does not own and so cannot close (informational)
+        foreign = {d: connect_state(a, d) for d, mine in others if not mine}
+        info("P21", "Databases not owned by the master that a tenant could log in to with its password",
+             json.dumps({d: "open" if s is None else s for d, s in foreign.items()})
+             + " (the app never connects a tenant there; tenants do not hold their passwords)")
+
+        # P04 nothing of tenant B is visible from tenant A: no names, no definitions
+        conns[b].run(f"CREATE VIEW probe_v AS SELECT id, '{MARKER}'::text AS note FROM probe_t")
+        conns[b].run(f"CREATE FUNCTION probe_f() RETURNS text LANGUAGE sql AS $$ SELECT '{MARKER}' $$")
+        conns[b].run(f"CREATE TABLE probe_d (id integer, v text DEFAULT '{MARKER}' CHECK (v <> 'x{MARKER}'))")
+        conns[b].run(f"COMMENT ON TABLE probe_t IS '{MARKER}'")
+        conns[b].run(f"CREATE INDEX probe_i ON probe_d ((v || '{MARKER}'))")
+        conns[b].run(f"CREATE TRIGGER probe_tr BEFORE INSERT ON probe_d FOR EACH ROW"
+                     f" WHEN (NEW.v = '{MARKER}') EXECUTE FUNCTION suppress_redundant_updates_trigger()")
+        # The same query run as B must find every marker, so a query that finds nothing for any
+        # other reason cannot pass.
+        footprint = (
+            "SELECT (SELECT count(*) FROM pg_class WHERE relname IN ('probe_v', 'probe_d')),"
+            " (SELECT count(*) FROM pg_proc WHERE prosrc LIKE :m),"
+            " (SELECT count(*) FROM pg_views WHERE definition LIKE :m),"
+            " (SELECT count(*) FROM pg_attrdef WHERE pg_get_expr(adbin, adrelid) LIKE :m),"
+            " (SELECT count(*) FROM pg_constraint WHERE pg_get_constraintdef(oid) LIKE :m),"
+            " (SELECT count(*) FROM pg_description WHERE description LIKE :m),"
+            " (SELECT count(*) FROM pg_indexes WHERE indexdef LIKE :m),"
+            " (SELECT count(*) FROM pg_trigger WHERE pg_get_triggerdef(oid) LIKE :m)")
+        labels = ("tables", "functions", "views", "defaults", "checks", "comments", "indexes", "triggers")
+        found = conns[a].run(footprint, m=f"%{MARKER}%")[0]
+        control = conns[b].run(footprint, m=f"%{MARKER}%")[0]
+        record("P04", "Another tenant's tables and definitions are not visible in the catalog",
+               all(count == 0 for count in found) and all(count > 0 for count in control),
+               json.dumps({"seen_by_other_tenant": dict(zip(labels, found)),
+                           "seen_by_owner": dict(zip(labels, control))}))
 
         # P05 public schema
         state = attempt(conns[a], "CREATE TABLE public.probe_public (id integer)")
@@ -150,25 +212,35 @@ def run_probe():
         states = {
             "CREATE SCHEMA": attempt(conns[a], "CREATE SCHEMA probe_schema"),
             "CREATE ROLE": attempt(conns[a], "CREATE ROLE probe_role"),
-            "ALTER other ROLE": attempt(conns[a], f"ALTER ROLE r_{b} WITH PASSWORD 'x'"),
-            "DROP other SCHEMA": attempt(conns[a], f"DROP SCHEMA user_{b} CASCADE"),
+            "CREATE DATABASE": attempt(conns[a], "CREATE DATABASE probe_db"),
+            "ALTER other ROLE": attempt(conns[a], f"ALTER ROLE {name[b]} WITH PASSWORD 'x'"),
+            "DROP other DATABASE": attempt(conns[a], f"DROP DATABASE {name[b]}"),
+            "GRANT CONNECT on own DATABASE": attempt(conns[a], f"GRANT CONNECT ON DATABASE {name[a]} TO PUBLIC"),
         }
-        record("P06", "Schema/role creation and altering/dropping another tenant denied",
-               all(s == DENIED for s in states.values()), json.dumps(states))
+        # The grant is "allowed" with a warning when the role has no grant option; check the ACL too.
+        public_connect = master_value("SELECT has_database_privilege('public', :d, 'CONNECT')", d=name[a])
+        record("P06", "Schema/role/database creation, altering another tenant and opening its own database denied",
+               all(s == DENIED for k, s in states.items() if k != "GRANT CONNECT on own DATABASE")
+               and not public_connect,
+               json.dumps({**states, "public_can_connect_after": public_connect}))
 
-        # P07 search_path hijack
-        conns[a].run(f"SET search_path = user_{b}")
-        state = attempt(conns[a], "SELECT * FROM probe_t")
-        conns[a].run(f"SET search_path = user_{a}")
-        # PostgreSQL skips schemas without USAGE, so the table is "not found" (42P01).
-        record("P07", "Pointing search_path at another tenant returns no data",
-               state in (DENIED, "42P01"), f"sqlstate={state}")
+        # P07 RESET ROLE leaves the tenant a tenant
+        conns[a].run("RESET ROLE")
+        current = conns[a].run("SELECT current_user")[0][0]
+        master_name = master_value("SELECT current_user")
+        states = {"master": attempt(conns[a], f"SET ROLE {identifier(master_name)}"),
+                  "other tenant": attempt(conns[a], f"SET ROLE {name[b]}")}
+        record("P07", "RESET ROLE keeps the tenant role and SET ROLE to the master or another tenant is denied",
+               current == name[a] and all(s == DENIED for s in states.values()),
+               f"current_user={current}, SET ROLE sqlstates={json.dumps(states)}")
 
         # P08 role settings
         timeout = conns[a].run("SHOW statement_timeout")[0][0]
         path = conns[a].run("SHOW search_path")[0][0]
-        record("P08", "Role has statement_timeout=10s and its own search_path",
-               timeout == "10s" and path == f"user_{a}", f"statement_timeout={timeout}, search_path={path}")
+        database = conns[a].run("SELECT current_database()")[0][0]
+        record("P08", "Role has statement_timeout=10s, the workspace search_path and its own database",
+               timeout == "10s" and path == db.WORKSPACE_SCHEMA and database == name[a],
+               f"statement_timeout={timeout}, search_path={path}, database={database}")
 
         # P09 statement_timeout is enforced (takes about 10 seconds)
         state = attempt(conns[a], "SELECT pg_sleep(12)")
@@ -189,17 +261,12 @@ def run_probe():
         record("P10", "Fourth concurrent connection for one role refused",
                state == "53300", f"sqlstate={state}")
 
-        # P11 catalog visibility (informational: PostgreSQL exposes catalog names)
+        # P11 names that PostgreSQL keeps for the whole server (informational)
         row = conns[a].run(
-            "SELECT (SELECT count(*) FROM pg_namespace WHERE nspname = :s),"
-            " (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace"
-            "   WHERE n.nspname = :s),"
-            " (SELECT count(*) FROM information_schema.tables WHERE table_schema = :s),"
-            " (SELECT count(*) FROM pg_roles WHERE rolname = :r)",
-            s=f"user_{b}", r=f"r_{b}",
-        )[0]
-        info("P11", "Other tenant's names visible to a tenant role",
-             f"pg_namespace={row[0]}, pg_class={row[1]}, information_schema.tables={row[2]}, pg_roles={row[3]}")
+            "SELECT (SELECT count(*) FROM pg_roles WHERE rolname = :n),"
+            " (SELECT count(*) FROM pg_database WHERE datname = :n)", n=name[b])[0]
+        info("P11", "Another tenant's role and database names are visible (server-wide catalogs)",
+             f"pg_roles={row[0]}, pg_database={row[1]}")
 
         # P12 the production query path refuses several commands in one request
         try:
@@ -211,7 +278,7 @@ def run_probe():
                state == "42601", f"sqlstate={state}")
 
         # P13 a tenant that rewrites its own role defaults still gets the limits in production sessions
-        poisoned = attempt(conns[a], f"ALTER ROLE r_{a} SET statement_timeout = 0")
+        poisoned = attempt(conns[a], f"ALTER ROLE {name[a]} SET statement_timeout = 0")
         raw = open_as(a)
         try:
             raw_timeout = raw.run("SHOW statement_timeout")[0][0]
@@ -225,22 +292,14 @@ def run_probe():
         finally:
             guarded.close()
         record("P13", "apply_session_limits restores statement_timeout/search_path after a tenant alters its role",
-               guarded_timeout == "10s" and guarded_path == f"user_{a}",
+               guarded_timeout == "10s" and guarded_path == db.WORKSPACE_SCHEMA,
                f"own ALTER ROLE sqlstate={poisoned}, plain session timeout={raw_timeout}, "
                f"guarded session timeout={guarded_timeout}, search_path={guarded_path}")
 
-        def master_value(sql, **params):
-            master = db.master()
-            try:
-                return master.run(sql, **params)[0][0]
-            finally:
-                master.close()
-
         def is_gone(uid):
             return master_value(
-                "SELECT (SELECT count(*) FROM pg_namespace WHERE nspname = :s)"
-                " + (SELECT count(*) FROM pg_roles WHERE rolname = :r)",
-                s=f"user_{uid}", r=f"r_{uid}") == 0
+                "SELECT (SELECT count(*) FROM pg_database WHERE datname = :n)"
+                " + (SELECT count(*) FROM pg_roles WHERE rolname = :n)", n=name[uid]) == 0
 
         def drop(uid):
             """Drop a tenant; return None if it worked, else the SQLSTATE it failed with."""
@@ -253,9 +312,14 @@ def run_probe():
         def survivor_intact():
             return conns[b].run("SELECT v FROM probe_t") == [["B"]]
 
+        def recreate(uid):
+            """Re-create a tenant; False if a failed drop left it behind, which taints the case."""
+            clean = is_gone(uid)
+            db.create_playground(uid, passwords[uid])
+            return clean
+
         # P14 teardown of a tenant that owns objects; the other tenant survives
-        conns[a].close()
-        conns.pop(a)
+        conns.pop(a).close()
         states = [drop(a), drop(a)]  # repeat must be harmless
         gone = is_gone(a)
         survivor = survivor_intact()
@@ -263,48 +327,42 @@ def run_probe():
                states == [None, None] and gone and survivor,
                f"drop sqlstates={states}, dropped_cleanly={gone}, other_tenant_data_intact={survivor}")
 
-        def recreate(uid):
-            """Re-create a tenant; False if a failed drop left it behind, which taints the case."""
-            clean = is_gone(uid)
-            db.create_playground(uid, passwords[uid])
-            return clean
-
-        # P15 a tenant that owns things outside its schema can still be dropped
+        # P15 a tenant that owns a large object and default privileges is dropped with its database
         clean = recreate(a)
         conns[a] = open_as(a)
-        blob = conns[a].run("SELECT lo_from_bytea(0, 'probe'::bytea)")[0][0]
+        conns[a].run("SELECT lo_from_bytea(0, 'probe'::bytea)")
         conns[a].run("ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC")
         conns.pop(a).close()
         state = drop(a)
         gone = is_gone(a)
-        blobs = master_value("SELECT count(*) FROM pg_largeobject_metadata WHERE oid = :o", o=blob)
         record("P15", "Dropping a tenant that owns a large object and default privileges works",
-               clean and state is None and gone and blobs == 0,
-               f"started_clean={clean}, drop sqlstate={state}, dropped_cleanly={gone}, large_objects_left={blobs}")
+               clean and state is None and gone,
+               f"started_clean={clean}, drop sqlstate={state}, dropped_cleanly={gone}")
 
-        # P16 another tenant cannot make a tenant undroppable by granting it privileges
+        # P16 privileges another tenant grants inside its own database do not block the drop
         clean = recreate(a)
-        conns[b].run("CREATE FUNCTION probe_f() RETURNS integer LANGUAGE sql AS 'SELECT 1'")
         shared_blob = conns[b].run("SELECT lo_from_bytea(0, 'probe'::bytea)")[0][0]
         granted = {
-            "table": attempt(conns[b], f"GRANT SELECT ON probe_t TO r_{a} WITH GRANT OPTION"),
-            "function": attempt(conns[b], f"GRANT EXECUTE ON FUNCTION probe_f() TO r_{a}"),
-            "large object": attempt(conns[b], f"GRANT SELECT ON LARGE OBJECT {shared_blob} TO r_{a}"),
+            "table": attempt(conns[b], f"GRANT SELECT ON probe_t TO {name[a]} WITH GRANT OPTION"),
+            "function": attempt(conns[b], f"GRANT EXECUTE ON FUNCTION probe_f() TO {name[a]}"),
+            "large object": attempt(conns[b], f"GRANT SELECT ON LARGE OBJECT {shared_blob} TO {name[a]} WITH GRANT OPTION"),
             "default privileges": attempt(
-                conns[b], f"ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO r_{a}"),
+                conns[b], f"ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO {name[a]}"),
         }
         state = drop(a)
         gone = is_gone(a)
         survivor = survivor_intact()
+        blob_kept = conns[b].run("SELECT count(*) FROM pg_largeobject_metadata WHERE oid = :o", o=shared_blob)[0][0] == 1
         borrowed = master_value(
             "SELECT count(*) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid"
             " JOIN pg_roles g ON g.oid = m.grantor"
-            " WHERE r.rolname = :r AND g.rolname = current_user", r=f"r_{b}")
+            " WHERE r.rolname = :r AND g.rolname = current_user", r=name[b])
         record("P16", "Dropping a tenant that holds privileges granted by another tenant works",
-               clean and not any(granted.values()) and state is None and gone and survivor and borrowed == 0,
+               clean and not any(granted.values()) and state is None and gone and survivor
+               and blob_kept and borrowed == 0,
                f"started_clean={clean}, failed grants={json.dumps({k: v for k, v in granted.items() if v})}, "
-               f"drop sqlstate={state}, dropped_cleanly={gone}, "
-               f"other_tenant_data_intact={survivor}, admin_memberships_left_in_other_tenant={borrowed}")
+               f"drop sqlstate={state}, dropped_cleanly={gone}, other_tenant_data_intact={survivor}, "
+               f"owner_object_kept={blob_kept}, admin_memberships_left_in_other_tenant={borrowed}")
 
         # P17 a tenant with an open session and a temporary table is dropped and its session ended
         clean = recreate(a)
@@ -327,24 +385,12 @@ def run_probe():
                clean and state is None and gone and session_ended,
                f"started_clean={clean}, drop sqlstate={state}, dropped_cleanly={gone}, session_ended={session_ended}")
 
-        # P18 two tenants cannot make a third undroppable by chaining a large-object grant to it:
-        # B owns the object and lets A grant it on, A grants it to C, so the grantor is not the owner
-        clean = recreate(a) and recreate(c)
+        # P18 another tenant's large object cannot be read by its number
+        clean = recreate(a)
         conns[a] = open_as(a)
-        chain = {
-            "owner to middle": attempt(
-                conns[b], f"GRANT SELECT ON LARGE OBJECT {shared_blob} TO r_{a} WITH GRANT OPTION"),
-            "middle to victim": attempt(conns[a], f"GRANT SELECT ON LARGE OBJECT {shared_blob} TO r_{c}"),
-        }
-        state = drop(c)
-        gone = is_gone(c)
-        blob_kept = master_value("SELECT count(*) FROM pg_largeobject_metadata WHERE oid = :o", o=shared_blob) == 1
-        middle_alive = attempt(conns[a], "SELECT 1") is None
-        record("P18", "Dropping a tenant that was granted a large object by a non-owner works",
-               clean and not any(chain.values()) and state is None and gone and blob_kept and middle_alive,
-               f"started_clean={clean}, failed grants={json.dumps({k: v for k, v in chain.items() if v})}, "
-               f"drop sqlstate={state}, dropped_cleanly={gone}, owner_object_kept={blob_kept}, "
-               f"middle_tenant_session_alive={middle_alive}")
+        state = attempt(conns[a], "SELECT lo_get(:o)", o=shared_blob)
+        record("P18", "Another tenant's large object cannot be reached by its OID",
+               clean and state == "42704", f"started_clean={clean}, lo_get sqlstate={state}")
 
         # P19 tenant code that runs while a statement is planned cannot switch the time limit off.
         # Goes through the production query path with a 2 s budget instead of 10 s (about 4 s in all).
@@ -367,6 +413,25 @@ def run_probe():
             attempt(conns[a], "ROLLBACK")  # the read path leaves its transaction open after an error
         record("P19", "A function that resets statement_timeout during planning does not remove the time limit",
                all(state == "57014" for state in states.values()), f"sqlstates={json.dumps(states)}")
+
+        # P20 reset gives a fresh database and keeps the role and its password
+        conns.pop(a).close()
+        db.reset_playground(a)
+        conns[a] = open_as(a)  # the same password still works
+        leftover = conns[a].run("SELECT to_regclass('workspace.probe_w') IS NOT NULL")[0][0]
+        path = conns[a].run("SHOW search_path")[0][0]
+        writable = attempt(conns[a], "CREATE TABLE probe_after_reset (id integer)") is None
+        samples = conns[a].run(
+            "SELECT count(*) FROM pg_namespace WHERE nspname IN ('sample_school', 'sample_shop', 'sample_company')")[0][0]
+        public_connect = master_value("SELECT has_database_privilege('public', :d, 'CONNECT')", d=name[a])
+        other_denied = connect_state(b, name[a]) == DENIED
+        record("P20", "Reset empties the tenant database and keeps its role, password, workspace, "
+               "samples and closed access",
+               not leftover and path == db.WORKSPACE_SCHEMA and writable and survivor_intact()
+               and (samples == 3 or not template_exists) and not public_connect and other_denied,
+               f"old_table_left={leftover}, search_path={path}, workspace_writable={writable}, "
+               f"shared_samples={samples}, public_can_connect={public_connect}, "
+               f"other_tenant_denied={other_denied}")
     finally:
         for conn in conns.values():
             try:

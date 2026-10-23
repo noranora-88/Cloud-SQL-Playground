@@ -10,9 +10,9 @@ For a fresh disposable postgres:16 container, create the test master/database as
     CREATE DATABASE playground_owner OWNER local_owner;
 Expose its PostgreSQL port only on 127.0.0.1:55432. Never point this fixture at a shared database.
 Set RUN_LOCAL_SYSTEM=1 before --run. Fixture IDs are refused if already present, not overwritten.
-Shared-sample browser checks also require the local database owner to apply the SQL emitted by
-python -m database.build_shared_samples --output shared-samples.sql, using psql ON_ERROR_STOP=1.
-This is local fixture setup only; never apply it to an AWS database from this harness.
+Every tenant gets its own database, copied from the template database. Build it once with
+LOCAL_MASTER_* pointing at this container: python -m lambdas.provisioning.setup_databases --run
+(it holds the shared samples that the browser checks expect). Never point it at an AWS database.
 """
 
 import argparse
@@ -174,8 +174,9 @@ class LocalSystem:
             # Fixed fixture IDs must be unused; do not overwrite an existing playground.
             conn = db.master()
             try:
-                existing = conn.run("SELECT 1 FROM pg_roles WHERE rolname = :role", role=f"r_{uid}")
-                existing += conn.run("SELECT 1 FROM pg_namespace WHERE nspname = :schema", schema=f"user_{uid}")
+                name = db.tenant_name(uid)
+                existing = conn.run("SELECT 1 FROM pg_roles WHERE rolname = :name", name=name)
+                existing += conn.run("SELECT 1 FROM pg_database WHERE datname = :name", name=name)
                 if existing:
                     raise RuntimeError("Local fixture ID already exists; inspect before cleanup")
             finally:

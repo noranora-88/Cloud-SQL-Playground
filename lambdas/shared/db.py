@@ -1,6 +1,7 @@
 """Shared PostgreSQL connections for local and AWS environments."""
 
 import json
+import logging
 import os
 import re
 import ssl
@@ -8,6 +9,8 @@ import time
 import boto3
 from botocore.exceptions import ClientError
 import pg8000.native
+
+logger = logging.getLogger(__name__)
 
 # Primary AWS region configuration
 AWS_REGION = os.environ.get("AWS_REGION", "us-east-1")
@@ -63,6 +66,33 @@ def validate_user_id(user_id):
         raise ValueError("user_id must be 12 lowercase hex characters")
 
 
+# Every tenant has its own database. Its login role and its database share one name, and inside
+# the database the tenant works in the schema below.
+WORKSPACE_SCHEMA = "workspace"
+# Owner-built database that new tenant databases are copied from (read-only shared samples and an
+# empty workspace schema); see database/setup_databases.py.
+TEMPLATE_DATABASE = "stu_template"
+# Name the template is built under before it is renamed to TEMPLATE_DATABASE.
+TEMPLATE_STAGING_DATABASE = TEMPLATE_DATABASE + "_next"
+# "ins" is reserved for an instructor role that the system does not have yet.
+TENANT_PREFIXES = {"student": "stu", "instructor": "ins"}
+TENANT_NAME_RE = re.compile(r"(?:stu|ins)_[0-9a-f]{12}")
+# Before 2026-10-22 a tenant was schema user_<uid> and role r_<uid> in the master's database.
+# drop_playground still removes those, so a server that ran the old design can be cleaned up.
+LEGACY_ROLE_RE = re.compile(r"r_[0-9a-f]{12}")
+
+
+def tenant_name(user_id, kind="student"):
+    """Return the name of a tenant's login role, which is also the name of its database.
+
+    The name goes into DDL as it is (identifiers cannot be bound as parameters), so the ID is
+    checked first. The prefix says what kind of account it is; the ID itself says nothing about
+    the person, because every tenant can read the names of all roles and databases.
+    """
+    validate_user_id(user_id)
+    return f"{TENANT_PREFIXES[kind]}_{user_id}"
+
+
 def read_secret(secret_id):
     """Read a JSON secret from AWS Secrets Manager."""
     sm = get_sm_client()
@@ -77,11 +107,12 @@ def create_user_secret(user_id, password):
     cleanup or Lambda retry), it updates the secret value with put_secret_value
     instead of raising ResourceExistsException to ensure retry resilience.
     """
-    validate_user_id(user_id)
+    name = tenant_name(user_id)
     sm = get_sm_client()
     secret_name = f"sqlpg/pg/{user_id}"
     secret_payload = json.dumps({
-        "username": f"r_{user_id}",
+        "username": name,
+        "database": name,
         "password": password
     })
     
@@ -117,8 +148,9 @@ def apply_session_limits(conn, user_id):
     A role may rewrite its own defaults (ALTER USER ... SET statement_timeout = 0),
     so the role-level settings from create_playground are not enough on their own.
     """
+    validate_user_id(user_id)
     conn.run(f"SET statement_timeout = '{STATEMENT_TIMEOUT}'")
-    conn.run(f"SET search_path = user_{user_id}")
+    conn.run(f"SET search_path = {WORKSPACE_SCHEMA}")
 
 
 def run_single_statement(conn, sql):
@@ -256,24 +288,25 @@ def run_read_query(conn, sql, limit, deadline):
 
 
 def user_conn(user_id):
-    """Open a user connection; the caller must close it."""
-    validate_user_id(user_id)
+    """Open a connection as the tenant, to the tenant's own database; the caller must close it."""
+    name = tenant_name(user_id)
 
     if os.environ.get("DB_SECRET_NAME"):
         host = os.environ["DB_HOST"]
         secret = read_secret(f"sqlpg/pg/{user_id}")
         conn = connect(
-            user=secret.get("username", f"r_{user_id}"),
+            user=secret.get("username", name),
             password=secret["password"],
             host=host,
+            database=secret.get("database", name),
         )
     else:
         conn = connect(
-            user=f"r_{user_id}",
+            user=name,
             password=os.environ["LOCAL_USER_PASSWORD"],
             host=os.environ.get("LOCAL_USER_HOST", "127.0.0.1"),
             port=int(os.environ.get("LOCAL_USER_PORT", "5432")),
-            database=os.environ.get("LOCAL_USER_DATABASE", "playground"),
+            database=name,
         )
 
     try:
@@ -284,8 +317,13 @@ def user_conn(user_id):
     return conn
 
 
-def master():
-    """Open an admin connection; the caller must close it."""
+def master(database=None):
+    """Open an admin connection; the caller must close it.
+
+    Without ``database`` it goes to the master's own database (DB_NAME, or LOCAL_MASTER_DATABASE
+    locally), where roles and databases are created and dropped. With it, it goes to that
+    database, for the work that has to happen inside one tenant database.
+    """
     secret_name = os.environ.get("DB_SECRET_NAME")
 
     if secret_name:
@@ -295,6 +333,7 @@ def master():
             user=secret.get("username", "postgres"),
             password=secret["password"],
             host=host,
+            database=database,
         )
 
     return connect(
@@ -302,7 +341,7 @@ def master():
         password=os.environ["LOCAL_MASTER_PASSWORD"],
         host=os.environ.get("LOCAL_MASTER_HOST", "127.0.0.1"),
         port=int(os.environ.get("LOCAL_MASTER_PORT", "5432")),
-        database=os.environ.get("LOCAL_MASTER_DATABASE", "playground"),
+        database=database or os.environ.get("LOCAL_MASTER_DATABASE", "playground"),
     )
 
 
@@ -334,50 +373,55 @@ def close_schema_public(conn):
         conn.run("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
 
 
-def create_playground(user_id, password=None):
-    """Create a local/cloud schema and user role together (idempotent).
-    
-    If the role or schema already exists (e.g. from an incomplete cleanup or retry),
-    it updates the password and search path instead of crashing with duplicate object errors.
+DATABASE_EXISTS_SQL = "SELECT 1 FROM pg_database WHERE datname = :name"
+ROLE_EXISTS_SQL = "SELECT 1 FROM pg_roles WHERE rolname = :role"
+DUPLICATE_DATABASE = "42P04"
+
+
+def _sqlstate(exc):
+    detail = exc.args[0] if exc.args and isinstance(exc.args[0], dict) else {}
+    return detail.get("C")
+
+
+def _create_database(conn, name):
+    """Create the tenant database if it is missing, and let only the tenant connect to it.
+
+    ``conn`` is a master connection outside any transaction: CREATE DATABASE cannot run inside one.
+    The master owns the database, not the tenant: an owner may grant CONNECT to PUBLIC again,
+    which would open the database to every tenant. The copy comes from TEMPLATE_DATABASE when the
+    owner has built it, so the shared samples are in it; otherwise from template0, with no samples.
+
+    A new database starts with CONNECT for PUBLIC. It is created with connections switched off and
+    opened only after PUBLIC has lost CONNECT, so a Lambda that dies in between leaves a database
+    nobody can enter rather than one everybody can.
     """
-    validate_user_id(user_id)
+    if not conn.run(DATABASE_EXISTS_SQL, name=name):
+        if conn.run(DATABASE_EXISTS_SQL, name=TEMPLATE_DATABASE):
+            template = TEMPLATE_DATABASE
+        elif conn.run(DATABASE_EXISTS_SQL, name=TEMPLATE_STAGING_DATABASE):
+            # setup_databases is swapping in a new template; a copy now would have no samples.
+            raise RuntimeError("The template database is being rebuilt; retry shortly")
+        else:
+            template = "template0"
+            logger.warning("Database %s is missing; %s gets no shared samples", TEMPLATE_DATABASE, name)
+        try:
+            conn.run(f"CREATE DATABASE {name} TEMPLATE {template} ALLOW_CONNECTIONS false")
+        except pg8000.exceptions.DatabaseError as exc:
+            if _sqlstate(exc) != DUPLICATE_DATABASE:  # a retry that overlapped the first attempt
+                raise
+    conn.run(f"REVOKE ALL ON DATABASE {name} FROM PUBLIC")
+    conn.run(f"GRANT CONNECT, TEMPORARY ON DATABASE {name} TO {name}")
+    conn.run(f"ALTER DATABASE {name} ALLOW_CONNECTIONS true")
 
-    schema_name = f"user_{user_id}"
-    role_name = f"r_{user_id}"
-    if password is None:
-        password = os.environ["LOCAL_USER_PASSWORD"]
 
-    password_sql = pg8000.native.literal(password)
-
-    conn = master()
+def _prepare_workspace(name):
+    """Inside the tenant database: close schema public and give the tenant its workspace schema."""
+    conn = master(database=name)
     try:
         conn.run("BEGIN")
         close_schema_public(conn)
-        conn.run(f"CREATE SCHEMA IF NOT EXISTS {schema_name}")
-        role_check = conn.run(
-            f"SELECT 1 FROM pg_roles WHERE rolname = '{role_name}'"
-        )
-        if not role_check:
-            conn.run(
-                f"CREATE ROLE {role_name} "
-                f"WITH LOGIN PASSWORD {password_sql} "
-                "NOSUPERUSER NOCREATEDB NOCREATEROLE "
-                "CONNECTION LIMIT 3"
-            )
-        else:
-            conn.run(
-                f"ALTER ROLE {role_name} WITH PASSWORD {password_sql}"
-            )
-        conn.run(
-            f"GRANT USAGE, CREATE ON SCHEMA {schema_name} "
-            f"TO {role_name}"
-        )
-        conn.run(
-            f"ALTER ROLE {role_name} SET search_path = {schema_name}"
-        )
-        conn.run(
-            f"ALTER ROLE {role_name} SET statement_timeout = '{STATEMENT_TIMEOUT}'"
-        )
+        conn.run(f"CREATE SCHEMA IF NOT EXISTS {WORKSPACE_SCHEMA}")
+        conn.run(f"GRANT USAGE, CREATE ON SCHEMA {WORKSPACE_SCHEMA} TO {name}")
         conn.run("COMMIT")
     except Exception:
         conn.run("ROLLBACK")
@@ -385,14 +429,67 @@ def create_playground(user_id, password=None):
     finally:
         conn.close()
 
+
+def create_playground(user_id, password=None):
+    """Create a tenant: its login role and its own database. Safe to run again.
+
+    The steps cannot share one transaction (CREATE DATABASE runs outside any), so a failure can
+    leave part of the tenant behind. Every step checks what exists first, so running this again
+    finishes the job, and drop_playground removes whatever part exists.
+    """
+    name = tenant_name(user_id)
+    if password is None:
+        password = os.environ["LOCAL_USER_PASSWORD"]
+    password_sql = pg8000.native.literal(password)
+
+    conn = master()
+    try:
+        if conn.run(ROLE_EXISTS_SQL, role=name):
+            conn.run(f"ALTER ROLE {name} WITH PASSWORD {password_sql}")
+        else:
+            conn.run(
+                f"CREATE ROLE {name} "
+                f"WITH LOGIN PASSWORD {password_sql} "
+                "NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                "CONNECTION LIMIT 3"
+            )
+        conn.run(f"ALTER ROLE {name} SET search_path = {WORKSPACE_SCHEMA}")
+        conn.run(f"ALTER ROLE {name} SET statement_timeout = '{STATEMENT_TIMEOUT}'")
+        _create_database(conn, name)
+    finally:
+        conn.close()
+    _prepare_workspace(name)
+
     return {
-        "schema_name": schema_name,
-        "db_role": role_name,
+        "database_name": name,
+        "schema_name": WORKSPACE_SCHEMA,
+        "db_role": name,
     }
 
 
+def reset_playground(user_id):
+    """Give the tenant a fresh copy of its database, keeping its role, password and secret.
+
+    Dropping the database removes everything in it at once, however many objects there are, and
+    ends the tenant's open sessions (WITH (FORCE)). The master borrows the tenant role first: a
+    role that is not a superuser may only end sessions of roles it is a member of.
+    """
+    name = tenant_name(user_id)
+    conn = master()
+    try:
+        if not conn.run(ROLE_EXISTS_SQL, role=name):
+            raise LookupError(f"No playground role for {user_id}")
+        conn.run(f"GRANT {name} TO CURRENT_USER")
+        conn.run(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+        _create_database(conn, name)
+    finally:
+        conn.close()
+    _prepare_workspace(name)
+
+
 # Owners of the objects (tables, functions, types, large objects, default privileges) on which a
-# role holds privileges. DROP OWNED revokes those only when run with the owner's privileges.
+# role holds privileges in the current database. DROP OWNED revokes those only when run with the
+# owner's privileges.
 PRIVILEGE_OWNERS_SQL = (
     "SELECT DISTINCT pg_get_userbyid(o.owner) FROM pg_shdepend d"
     " CROSS JOIN LATERAL ("
@@ -409,15 +506,103 @@ PRIVILEGE_OWNERS_SQL = (
 )
 # Large-object privileges a role got from someone other than the owner (the owner granted WITH GRANT
 # OPTION and the grantee passed it on). DROP OWNED acts as the owner and leaves these in place, so
-# each is revoked as its grantor. Large objects have no schema, so they are the only objects a
-# tenant can pass on this way.
+# each is revoked as its grantor.
 LARGE_OBJECT_REGRANTS_SQL = (
     "SELECT l.oid, pg_get_userbyid(a.grantor) FROM pg_largeobject_metadata l"
     " CROSS JOIN LATERAL aclexplode(l.lomacl) a"
     " WHERE a.grantee = :role::regrole AND a.grantor <> l.lomowner"
 )
+# Databases in which the role still owns something or holds a privilege.
+ROLE_DATABASES_SQL = (
+    "SELECT DISTINCT d.datname FROM pg_shdepend s JOIN pg_database d ON d.oid = s.dbid"
+    " WHERE s.refclassid = 'pg_authid'::regclass AND s.refobjid = :role::regrole"
+    " ORDER BY d.datname"
+)
 # Upper bound per session; with CONNECTION LIMIT 3 this stays under SOCKET_TIMEOUT_SECONDS.
 TERMINATE_WAIT_MS = 2000
+TERMINATE_SQL = (
+    f"SELECT pg_terminate_backend(pid, {TERMINATE_WAIT_MS}) FROM pg_stat_activity WHERE usename = :role"
+)
+
+
+def _other_tenant(name, role_name):
+    is_tenant = TENANT_NAME_RE.fullmatch(name) or LEGACY_ROLE_RE.fullmatch(name)
+    return is_tenant is not None and name != role_name
+
+
+def _release_role(role_name, database=None):
+    """In one database, revoke what the role was granted and drop what it owns, or change nothing.
+
+    The tenant's own database is gone by then. What can be left elsewhere is privileges that
+    another tenant granted to it in that tenant's database, and things it holds in the master's
+    database. DROP ROLE refuses a role that still has any (SQLSTATE 2BP01). The master is not a
+    superuser on RDS, so it borrows the privileges of each other tenant whose grants it revokes.
+    Run without ``database`` it also revokes privileges on shared objects such as databases.
+    """
+    conn = master(database=database)
+    try:
+        conn.run("BEGIN")
+        owners = {
+            row[0] for row in conn.run(PRIVILEGE_OWNERS_SQL, role=role_name)
+            if _other_tenant(row[0], role_name)
+        }
+        regrants = {}
+        for oid, grantor in conn.run(LARGE_OBJECT_REGRANTS_SQL, role=role_name):
+            if _other_tenant(grantor, role_name):
+                regrants.setdefault(grantor, []).append(int(oid))
+        borrowed = sorted(owners | set(regrants))
+        for tenant in borrowed:
+            conn.run(f"GRANT {tenant} TO CURRENT_USER")
+        for grantor, oids in sorted(regrants.items()):
+            conn.run(f"SET LOCAL ROLE {grantor}")
+            conn.run(f"REVOKE ALL ON LARGE OBJECT {', '.join(map(str, oids))} FROM {role_name} CASCADE")
+            conn.run("RESET ROLE")
+        conn.run(f"DROP OWNED BY {role_name}")
+        for tenant in borrowed:
+            conn.run(f"REVOKE {tenant} FROM CURRENT_USER")
+        conn.run("COMMIT")
+    except Exception:
+        conn.run("ROLLBACK")
+        raise
+    finally:
+        conn.close()
+
+
+def drop_playground(user_id):
+    """Delete a tenant: its sessions, its database, what it holds elsewhere, and its role.
+
+    Safe to run again, and safe on a tenant that was only partly created. DROP DATABASE removes
+    every object in the tenant's database at once, so the number of objects no longer matters.
+    A tenant left from the old design (schema and role in the master's database) is removed too,
+    in batches when its schema holds more objects than one transaction can lock.
+    """
+    name = tenant_name(user_id)
+    _drop_legacy(user_id)
+    conn = master()
+    try:
+        role_exists = bool(conn.run(ROLE_EXISTS_SQL, role=name))
+        if role_exists:
+            conn.run(f"GRANT {name} TO CURRENT_USER")  # to end its sessions and act for it
+        conn.run(f"DROP DATABASE IF EXISTS {name} WITH (FORCE)")
+        if not role_exists:
+            return
+        conn.run(TERMINATE_SQL, role=name)  # sessions it may have in other databases
+        home = conn.run("SELECT current_database()")[0][0]
+        elsewhere = [row[0] for row in conn.run(ROLE_DATABASES_SQL, role=name) if row[0] != home]
+    finally:
+        conn.close()
+
+    for database in elsewhere:
+        _release_role(name, database)
+    _release_role(name)  # the master's own database, and shared objects
+
+    conn = master()
+    try:
+        conn.run(f"DROP ROLE IF EXISTS {name}")
+    finally:
+        conn.close()
+
+
 # Number of objects a role owns in this database (tables, functions, large objects, ...).
 OWNED_COUNT_SQL = (
     "SELECT count(*) FROM pg_shdepend d"
@@ -431,10 +616,7 @@ BATCH_DROP_KINDS = ("table", "view", "materialized view", "sequence", "foreign t
 # Objects per transaction. One table needs about ten locks (indexes, TOAST, row type), and the
 # default lock table of PostgreSQL 16 holds 6400.
 DROP_BATCH_SIZE = 100
-
-
-def _other_tenant(name, role_name):
-    return re.fullmatch(r"r_[0-9a-f]{12}", name) is not None and name != role_name
+LOCK_TABLE_FULL = "53200"  # out_of_memory: the shared lock table is full
 
 
 def _drop_batch_sql(role_name):
@@ -444,7 +626,7 @@ def _drop_batch_sql(role_name):
     table is dropped after its views and its inheritance children, so no single DROP has to lock
     thousands of dependents. An object that belongs to another one (the sequence of an identity
     column) is left out; it goes with its owner. A DROP that still fails is skipped, and the
-    object is left for a later batch or for the final transaction.
+    object is left for a later batch or for the final DROP SCHEMA.
     """
     kinds = ", ".join(f"'{kind}'" for kind in BATCH_DROP_KINDS)
     return (
@@ -473,18 +655,17 @@ def _drop_batch_sql(role_name):
 
 
 def _drop_owned_in_batches(role_name):
-    """Remove what a role owns in small committed transactions.
+    """Remove what an old-design role owns in the master's database, in small committed batches.
 
-    DROP SCHEMA ... CASCADE and DROP OWNED lock every object they remove, all in one transaction.
-    A tenant that owns more objects than the lock table holds makes them fail with SQLSTATE 53200.
-    Each batch here commits by itself, so the work that is done stays done if a later batch or the
-    Lambda times out, and the next attempt continues from there. pg_identify_object quotes the
-    names, so a table name chosen by the tenant cannot change the DROP statement.
+    DROP SCHEMA ... CASCADE locks every object it removes, all in one transaction. A tenant of the
+    old design that owns more objects than the lock table holds makes it fail with SQLSTATE 53200.
+    Each batch here commits by itself (autocommit, no BEGIN), so the work that is done stays done
+    if a later batch or the Lambda times out, and the next attempt continues from there.
+    pg_identify_object quotes the names, so a table name chosen by the tenant cannot change the
+    DROP statement. The caller has checked that the role exists.
     """
     conn = master()
     try:
-        if not conn.run("SELECT 1 FROM pg_roles WHERE rolname = :role", role=role_name):
-            return
         conn.run(f"GRANT {role_name} TO CURRENT_USER")
         batch = _drop_batch_sql(role_name)
         left = conn.run(OWNED_COUNT_SQL, role=role_name)[0][0]
@@ -497,134 +678,43 @@ def _drop_owned_in_batches(role_name):
         conn.close()
 
 
-def drop_playground(user_id):
-    """Delete a playground: its sessions, its schema and everything its role owns or was granted.
+def _drop_legacy_schema(conn, schema, role):
+    """DROP SCHEMA ... CASCADE, falling back to batches when one transaction cannot lock it all.
 
-    Normally one transaction does it all. If the role owns more objects than one transaction can
-    lock (SQLSTATE 53200), they are removed in batches first and the transaction runs again.
+    role is the old-design role that owns the schema's objects, or None when it no longer exists.
+    Without a role the objects cannot be found through pg_shdepend, so the error is raised.
     """
-    validate_user_id(user_id)
     try:
-        _drop_in_one_transaction(user_id)
+        conn.run(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
     except pg8000.exceptions.DatabaseError as exc:
-        detail = exc.args[0] if exc.args and isinstance(exc.args[0], dict) else {}
-        if detail.get("C") != "53200":  # out_of_memory: the shared lock table is full
+        if role is None or _sqlstate(exc) != LOCK_TABLE_FULL:
             raise
-        _drop_owned_in_batches(f"r_{user_id}")
-        _drop_in_one_transaction(user_id)
+        _drop_owned_in_batches(role)
+        conn.run(f"DROP SCHEMA IF EXISTS {schema} CASCADE")  # a second 53200 is raised
 
 
-SCHEMA_OBJECTS_SQL = (
-    "SELECT d.classid, d.objid, i.type, i.identity FROM pg_depend d"
-    " CROSS JOIN LATERAL pg_identify_object(d.classid, d.objid, 0) i"
-    " WHERE d.refclassid = 'pg_namespace'::regclass AND d.refobjid = :schema::regnamespace"
-    " AND d.deptype = 'n'"
-    " AND d.classid IN ('pg_class'::regclass, 'pg_proc'::regclass, 'pg_type'::regclass)"
-    " AND NOT EXISTS (SELECT 1 FROM pg_depend x WHERE x.classid = d.classid"
-    " AND x.objid = d.objid AND x.deptype = 'i')"
-    " ORDER BY d.objid DESC"
-)
-
-
-def reset_schema(user_id):
-    """Recreate only this tenant's schema, retaining its role, password and secret.
-
-    Try an atomic reset first. On shared-lock exhaustion, drop schema-local objects in
-    committed batches and retry. This explicit reset is destructive; a failed later batch
-    leaves partial progress, so a retry can continue. Objects outside this schema stay intact.
-    """
+def _drop_legacy(user_id):
+    """Remove schema user_<uid> and role r_<uid> of the old design, if the server still has them."""
     validate_user_id(user_id)
-    schema_name, role_name = f"user_{user_id}", f"r_{user_id}"
-
-    def recreate():
-        conn = master()
-        try:
-            conn.run("BEGIN")
-            conn.run(f"DROP SCHEMA IF EXISTS {schema_name} CASCADE")
-            conn.run(f"CREATE SCHEMA {schema_name}")
-            conn.run(f"GRANT USAGE, CREATE ON SCHEMA {schema_name} TO {role_name}")
-            conn.run(f"ALTER ROLE {role_name} SET search_path = {schema_name}")
-            conn.run(f"ALTER ROLE {role_name} SET statement_timeout = '{STATEMENT_TIMEOUT}'")
-            conn.run("COMMIT")
-        except Exception:
-            conn.run("ROLLBACK")
-            raise
-        finally:
-            conn.close()
-
-    try:
-        recreate()
-        return
-    except pg8000.exceptions.DatabaseError as exc:
-        detail = exc.args[0] if exc.args and isinstance(exc.args[0], dict) else {}
-        if detail.get("C") != "53200":
-            raise
+    role, schema = f"r_{user_id}", f"user_{user_id}"
     conn = master()
     try:
-        while True:
-            objects = conn.run(SCHEMA_OBJECTS_SQL, schema=schema_name)
-            supported = [row for row in objects if row[2] in BATCH_DROP_KINDS]
-            if not supported:
-                break
-            # Commit each object: reset must also work with a small PostgreSQL lock table.
-            for _, _, kind, identity in supported[:DROP_BATCH_SIZE]:
-                conn.run(f"DROP {kind} IF EXISTS {identity} CASCADE")
-            if len(conn.run(SCHEMA_OBJECTS_SQL, schema=schema_name)) >= len(objects):
-                raise RuntimeError("Schema reset made no progress")
+        role_exists = bool(conn.run(ROLE_EXISTS_SQL, role=role))
+        if role_exists:
+            conn.run(f"GRANT {role} TO CURRENT_USER")
+            conn.run(TERMINATE_SQL, role=role)
+        _drop_legacy_schema(conn, schema, role if role_exists else None)
+        if not role_exists:
+            return
+        home = conn.run("SELECT current_database()")[0][0]
+        elsewhere = [row[0] for row in conn.run(ROLE_DATABASES_SQL, role=role) if row[0] != home]
     finally:
         conn.close()
-    recreate()
-
-
-def _drop_in_one_transaction(user_id):
-    """Drop the tenant's sessions, schema, privileges and role, or change nothing.
-
-    DROP ROLE refuses a role that still owns objects or holds privileges (SQLSTATE 2BP01), and a
-    tenant can have both outside its schema: large objects, default privileges, a temporary table
-    in an open session, or privileges that another tenant granted to it. The master is not a
-    superuser on RDS, so it takes the role's privileges first, and borrows those of the other
-    tenants whose grants it has to revoke.
-    """
-    schema_name = f"user_{user_id}"
-    role_name = f"r_{user_id}"
-
+    for database in elsewhere:
+        _release_role(role, database)
+    _release_role(role)
     conn = master()
     try:
-        conn.run("BEGIN")
-        role_exists = bool(conn.run("SELECT 1 FROM pg_roles WHERE rolname = :role", role=role_name))
-        if role_exists:
-            conn.run(f"GRANT {role_name} TO CURRENT_USER")
-            conn.run(
-                f"SELECT pg_terminate_backend(pid, {TERMINATE_WAIT_MS}) FROM pg_stat_activity"
-                " WHERE usename = :role",
-                role=role_name,
-            )
-        conn.run(f"DROP SCHEMA IF EXISTS {schema_name} CASCADE")
-        if role_exists:
-            owners = {
-                row[0] for row in conn.run(PRIVILEGE_OWNERS_SQL, role=role_name)
-                if _other_tenant(row[0], role_name)
-            }
-            regrants = {}
-            for oid, grantor in conn.run(LARGE_OBJECT_REGRANTS_SQL, role=role_name):
-                if _other_tenant(grantor, role_name):
-                    regrants.setdefault(grantor, []).append(int(oid))
-            borrowed = sorted(owners | set(regrants))
-            for tenant in borrowed:
-                conn.run(f"GRANT {tenant} TO CURRENT_USER")
-            for grantor, oids in sorted(regrants.items()):
-                conn.run(f"SET LOCAL ROLE {grantor}")
-                conn.run(
-                    f"REVOKE ALL ON LARGE OBJECT {', '.join(map(str, oids))} FROM {role_name} CASCADE"
-                )
-                conn.run("RESET ROLE")
-            conn.run(f"DROP OWNED BY {role_name}")
-            for tenant in borrowed:
-                conn.run(f"REVOKE {tenant} FROM CURRENT_USER")
-            conn.run(f"DROP ROLE {role_name}")
-        conn.run("COMMIT")
-    except Exception:
-        conn.run("ROLLBACK")
-        raise
+        conn.run(f"DROP ROLE IF EXISTS {role}")
     finally:
         conn.close()

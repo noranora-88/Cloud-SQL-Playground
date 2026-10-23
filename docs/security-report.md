@@ -44,7 +44,7 @@ The main Router and handlers use these verified identities. Incoming `X-User-Id`
 
 ## Database and cleanup controls
 
-Main derives schema `user_<user_id>` and role `r_<user_id>`. The helper creates student roles with `NOSUPERUSER NOCREATEDB NOCREATEROLE`, connection limit 3, a personal search path, and a 10-second statement timeout. Query SQL uses the student connection; the master connection provisions and removes resources.
+Each student has its own database `stu_<user_id>` and a login role of the same name, and works in the schema `workspace` inside it (changed on 2026-10-22; the assessment above this line was written for the earlier schema `user_<user_id>` / role `r_<user_id>` design). The helper creates student roles with `NOSUPERUSER NOCREATEDB NOCREATEROLE`, connection limit 3, the `workspace` search path, and a 10-second statement timeout. Only the student's role may connect to its database (`REVOKE ALL ... FROM PUBLIC`), so another student cannot log in to it or see its tables and definitions in the catalog; role and database names stay visible server-wide (`database/README.md`, isolation probe P02 to P04 and P11). Query SQL uses the student connection; the master connection provisions and removes resources.
 
 The query regex blocks operations including DROP DATABASE, ALTER SYSTEM, role changes, GRANT/REVOKE, and SET ROLE. It does not explicitly match `DROP SCHEMA public CASCADE`; that case depends on database privileges and must be verified without assuming a regex HTTP 403. Cross-user read/write denial also requires two-user evidence.
 

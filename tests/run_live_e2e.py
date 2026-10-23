@@ -114,7 +114,7 @@ def run(base_url, email, password):
         session = check("create session", base_url, "POST", "/session", {201},
                         token=token, results=results,
                         predicate=lambda body: body.get("user_id") == uid
-                        and body.get("schema_name") == f"user_{uid}")
+                        and body.get("schema_name") == "workspace")
         check("empty private object footprint", base_url, "POST", "/api/query/execute", {200},
               token=token, data={"sql": EMPTY_PRIVATE_SQL}, results=results,
               predicate=lambda body: body.get("rows") == empty_rows(uid))

@@ -120,7 +120,7 @@ def import_dataset_tables(user_id, dataset_id, csv_texts=None):
     if csv_texts is None:
         csv_texts = load_dataset(norm_id)
 
-    target_schema = f"user_{user_id}"
+    target_schema = db.WORKSPACE_SCHEMA
     conn = db.user_conn(user_id)
     try:
         conn.run(f"SET search_path TO {target_schema}")
@@ -133,17 +133,17 @@ def import_dataset_tables(user_id, dataset_id, csv_texts=None):
 
 
 def reset_user_schema(user_id, dataset_id="school"):
-    """ลบ Schema เดิมทั้งหมดและสร้างใหม่ พร้อม Re-seed ข้อมูลตั้งต้น
+    """ล้าง database ของผู้ใช้ให้เป็นสำเนาใหม่จาก template แล้วนำเข้าชุดข้อมูลตั้งต้นอีกครั้ง
 
     The dataset is checked and its files are read before anything is dropped, so an unknown
     dataset_id or an unreadable file leaves the user's tables as they were.
     """
     norm_id = normalize_dataset_id(dataset_id)
     csv_texts = load_dataset(norm_id)
-    schema_name = f"user_{user_id}"
+    schema_name = db.WORKSPACE_SCHEMA
 
-    # 1. Admin connection ลบและสร้าง Schema ใหม่
-    db.reset_schema(user_id)
+    # 1. Admin connection: ลบ database ของผู้ใช้แล้วสร้างใหม่ (role, รหัสผ่าน และ secret คงเดิม)
+    db.reset_playground(user_id)
 
     # 2. นำเข้าชุดข้อมูลตั้งต้นใหม่
     _, _, rows_imported = import_dataset_tables(user_id, norm_id, csv_texts)
@@ -240,7 +240,7 @@ def lambda_handler(event, context):
                 "headers": cors_headers(),
                 "body": json.dumps({
                     "status": "success",
-                    "message": f"Database schema '{schema_name}' has been reset successfully",
+                    "message": "Playground database has been reset successfully",
                     "schema": schema_name,
                     "dataset_id": norm_id,
                     "tables_restored": list(rows_imported.keys()),

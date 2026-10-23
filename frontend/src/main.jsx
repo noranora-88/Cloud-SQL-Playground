@@ -57,7 +57,7 @@ export function Layout({ children }) {
             <QuietNav />
 
             <div className="topbar-right">
-              <span className="account-label">{auth.userId ? `user_${auth.userId}` : 'Workspace'}</span>
+              <span className="account-label">{auth.userId ? `stu_${auth.userId}` : 'Workspace'}</span>
               <button className="topbar-logout logout" onClick={logout} title="ออกจากระบบ">
                 <Icon name="logout" size={14} />
                 <span>ออกจากระบบ</span>
