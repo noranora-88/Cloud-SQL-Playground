@@ -1,7 +1,8 @@
 import { confirmModal } from '../lib/confirm.js'
 import { sampleSql } from '../lib/sample-sql.js'
 import { tableKey, relationshipKey } from '../lib/graph.js'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { getTableGroupKey, groupTables } from '../lib/schema-group.js'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import MonacoEditor from '@monaco-editor/react'
 import monaco, { syncEditorTextStyles } from '../lib/monaco.js'
@@ -80,7 +81,18 @@ export default function Editor() {
   const [activeId, setActiveId] = useState(null)
   const [assessment, setAssessment] = useState(null)
   const [selectedTable, setSelectedTable] = useState(null)
+  const [explorerOpen, setExplorerOpen] = useState(false)
+  const [openGroups, setOpenGroups] = useState({})
   const tableRefs = useRef({})
+  const tableGroups = useMemo(() => groupTables(meta?.tables ?? [], meta?.schema), [meta?.tables, meta?.schema])
+  const isGroupOpen = (gKey) => {
+    if (openGroups[gKey] !== undefined) return openGroups[gKey]
+    const hasUserGroup = tableGroups.some((g) => g.isUser)
+    return hasUserGroup ? gKey === 'user' : false
+  }
+  const toggleGroup = (gKey) => {
+    setOpenGroups((prev) => ({ ...prev, [gKey]: !isGroupOpen(gKey) }))
+  }
   const [reveal, setReveal] = useState(0)
   const left = useCountdown(session)
   const warning = isIdleWarning(session, left)
@@ -318,11 +330,32 @@ export default function Editor() {
     setReveal((count) => count + 1)
   }
   const handleSelectTable = (tableId) => {
-    setSelectedTable((prev) => (prev === tableId ? null : tableId))
+    setSelectedTable((prev) => {
+      const next = prev === tableId ? null : tableId
+      if (next) {
+        setExplorerOpen(true)
+        const target = meta?.tables?.find((t) => tableKey(t, meta.schema) === next)
+        if (target) {
+          const gKey = getTableGroupKey(target, meta.schema)
+          setOpenGroups((prevGroups) => ({ ...prevGroups, [gKey]: true }))
+        }
+      }
+      return next
+    })
     if (erExpanded) setErExpanded(false)
     setTimeout(() => {
       const el = tableRefs.current[tableId]
-      if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      if (el) {
+        let parent = el.parentElement
+        while (parent) {
+          if (parent.tagName === 'DETAILS' && !parent.open) {
+            parent.open = true
+          }
+          parent = parent.parentElement
+        }
+        el.open = true
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+      }
     }, 50)
   }
   const copyInspectorName = async (text, label) => {
@@ -446,76 +479,132 @@ export default function Editor() {
         </div>
         <p className="small muted"><span id="import-impact">นำเข้า: แทนตารางและข้อมูลของชุดที่เลือก</span><br /><span id="reset-impact">รีเซ็ต: ลบตารางส่วนตัวทั้งหมด แล้วนำเข้าชุดที่เลือก</span></p>
         <details><summary>ผลของนำเข้าและรีเซ็ต</summary><p className="small muted">ตารางที่ถูกแทนหรือลบจะทำให้ view ที่อ้างตารางนั้นถูกลบด้วย</p></details>
-        <details className="table-explorer" open={window.matchMedia('(min-width: 601px)').matches || Boolean(selectedTable)}>
+        <details className="table-explorer" open={window.matchMedia('(min-width: 601px)').matches || explorerOpen} onToggle={(e) => setExplorerOpen(e.currentTarget.open)}>
         <summary>ตารางที่ใช้งานได้ ({meta?.tables?.length ?? 0})</summary>
         {!meta?.tables?.length && <p className="muted small">ยังไม่มีตาราง เลือกชุดข้อมูลแล้วกดนำเข้า</p>}
         <p id="sample-sql-help" className="muted small">ตัวอย่างจะแทนที่ SQL ใน Editor · กด "คัดลอก" เพื่อนำชื่อไปพิมพ์ต่อ</p>
-        {meta?.tables?.map((t) => {
-          const key = tableKey(t, meta.schema)
-          const isSelected = selectedTable === key
-          const outgoingFks = (meta?.relationships ?? []).filter((r) => relationshipKey(r, 'from', meta) === key)
-          return (
-            <details
-              key={key}
-              ref={(el) => {
-                if (el) tableRefs.current[key] = el
-                else delete tableRefs.current[key]
-              }}
-              open
-              style={isSelected ? {
-                borderLeft: '3px solid var(--accent, #2563eb)',
-                background: '#eff6ff',
-                borderRadius: '6px',
-                padding: '4px 6px',
-                margin: '4px 0',
-              } : undefined}
-            >
-              <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                <span>
-                  <Icon name="table" size={16} />
-                  <strong>{t.name}</strong>
-                  {t.read_only && <span className="muted small"> — ตัวอย่างกลาง · อ่านอย่างเดียว</span>}
-                  {isSelected && <span className="small" style={{ color: 'var(--accent, #2563eb)', marginLeft: '6px' }}>● เลือกจาก ER</span>}
-                </span>
+        {(() => {
+          const renderTableDetails = (t) => {
+            const key = tableKey(t, meta.schema)
+            const isSelected = selectedTable === key
+            const outgoingFks = (meta?.relationships ?? []).filter((r) => relationshipKey(r, 'from', meta) === key)
+            return (
+              <details
+                key={key}
+                ref={(el) => {
+                  if (el) tableRefs.current[key] = el
+                  else delete tableRefs.current[key]
+                }}
+                open
+                style={isSelected ? {
+                  borderLeft: '3px solid var(--accent, #2563eb)',
+                  background: '#eff6ff',
+                  borderRadius: '6px',
+                  padding: '4px 6px',
+                  margin: '4px 0',
+                } : undefined}
+              >
+                <summary style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                  <span>
+                    <Icon name="table" size={16} />
+                    <strong>{t.name}</strong>
+                    {t.read_only && <span className="muted small"> — ตัวอย่างกลาง · อ่านอย่างเดียว</span>}
+                    {isSelected && <span className="small" style={{ color: 'var(--accent, #2563eb)', marginLeft: '6px' }}>● เลือกจาก ER</span>}
+                  </span>
+                  <button
+                    type="button"
+                    className="link small"
+                    title={`คัดลอกชื่อตาราง ${t.name}`}
+                    onClick={(e) => { e.stopPropagation(); copyInspectorName(t.name, 'ตาราง') }}
+                    style={{ fontSize: '11.5px', textDecoration: 'none' }}
+                  >
+                    คัดลอกชื่อ
+                  </button>
+                </summary>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0' }}>
+                  <button className="link small" aria-describedby="sample-sql-help" disabled={busy} onClick={() => insertSample(t)}>ใส่ตัวอย่าง SQL</button>
+                </div>
+                <ul>
+                  {t.columns.map((c) => {
+                    const fk = outgoingFks.find((r) => r.from_column === c.name)
+                    return (
+                      <li key={c.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                        <span>
+                          {c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /><span className="sr-only">Primary key: </span></span>}
+                          <code>{c.name}</code> <span className="muted small">{c.type}</span>
+                          {fk && <span className="muted small" title={`Foreign key to ${fk.to_table}.${fk.to_column}`} style={{ color: 'var(--accent, #2563eb)', fontWeight: 500 }}>{isSelected ? ` → ${fk.to_table}(${fk.to_column})` : ' (FK)'}</span>}
+                        </span>
+                        <button
+                          type="button"
+                          className="link small"
+                          title={`คัดลอกชื่อคอลัมน์ ${c.name}`}
+                          onClick={() => copyInspectorName(c.name, 'คอลัมน์')}
+                          style={{ fontSize: '11px', textDecoration: 'none', color: 'var(--muted)' }}
+                        >
+                          คัดลอก
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </details>
+            )
+          }
+
+          if (tableGroups.length <= 1) {
+            return (meta?.tables ?? []).map(renderTableDetails)
+          }
+
+          return tableGroups.map((g) => {
+            const isOpen = isGroupOpen(g.key)
+            return (
+              <div
+                key={g.key}
+                className="schema-dataset-group"
+                style={{
+                  margin: '8px 0',
+                  border: '1px solid var(--line, #e2e8f0)',
+                  borderRadius: '8px',
+                  background: g.isUser ? '#f8fafc' : '#ffffff',
+                  overflow: 'hidden',
+                }}
+              >
                 <button
                   type="button"
-                  className="link small"
-                  title={`คัดลอกชื่อตาราง ${t.name}`}
-                  onClick={(e) => { e.stopPropagation(); copyInspectorName(t.name, 'ตาราง') }}
-                  style={{ fontSize: '11.5px', textDecoration: 'none' }}
+                  className="link"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleGroup(g.key)}
+                  style={{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '7px 10px',
+                    background: isOpen ? (g.isUser ? '#f1f5f9' : '#f8fafc') : 'transparent',
+                    borderBottom: isOpen ? '1px solid var(--line, #e2e8f0)' : 'none',
+                    cursor: 'pointer',
+                    textAlign: 'left',
+                    fontWeight: 600,
+                    fontSize: '12.5px',
+                    color: 'var(--text, #0f172a)',
+                    textDecoration: 'none',
+                  }}
                 >
-                  คัดลอกชื่อ
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                    <span style={{ fontSize: '10px', color: '#64748b', display: 'inline-block', transform: isOpen ? 'rotate(90deg)' : 'none', transition: 'transform 0.15s' }}>▶</span>
+                    <span>{g.title}</span>
+                  </span>
+                  <span className="muted small" style={{ fontWeight: 500, fontSize: '11px', background: '#e2e8f0', padding: '1px 6px', borderRadius: '10px' }}>{g.tables.length}</span>
                 </button>
-              </summary>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '4px 0' }}>
-                <button className="link small" aria-describedby="sample-sql-help" disabled={busy} onClick={() => insertSample(t)}>ใส่ตัวอย่าง SQL</button>
+                {isOpen && (
+                  <div style={{ padding: '4px 6px' }}>
+                    {g.tables.map(renderTableDetails)}
+                  </div>
+                )}
               </div>
-              <ul>
-                {t.columns.map((c) => {
-                  const fk = outgoingFks.find((r) => r.from_column === c.name)
-                  return (
-                    <li key={c.name} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <span>
-                        {c.is_primary_key && <span title="Primary key"><Icon name="key" size={13} /><span className="sr-only">Primary key: </span></span>}
-                        <code>{c.name}</code> <span className="muted small">{c.type}</span>
-                        {fk && <span className="muted small" title={`Foreign key to ${fk.to_table}.${fk.to_column}`} style={{ color: 'var(--accent, #2563eb)', fontWeight: 500 }}>{isSelected ? ` → ${fk.to_table}(${fk.to_column})` : ' (FK)'}</span>}
-                      </span>
-                      <button
-                        type="button"
-                        className="link small"
-                        title={`คัดลอกชื่อคอลัมน์ ${c.name}`}
-                        onClick={() => copyInspectorName(c.name, 'คอลัมน์')}
-                        style={{ fontSize: '11px', textDecoration: 'none', color: 'var(--muted)' }}
-                      >
-                        คัดลอก
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            </details>
-          )
-        })}
+            )
+          })
+        })()}
         </details>
         {USE_MOCK && <details className="mock-tools">
           <summary>ซ้อมกรณีหมดอายุด้วย mock</summary>

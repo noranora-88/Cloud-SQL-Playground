@@ -51,6 +51,45 @@ const FIXTURES = {
     ] },
   },
 }
+
+// 14 shared tables matching AWS RDS shared schemas (sample_school, sample_shop, sample_company)
+const SHARED_SAMPLES = [
+  // sample_school (4 tables)
+  { schema: 'sample_school', name: 'sample_school.instructors', table_name: 'instructors', read_only: true, columns: [col('instructor_id', 'INTEGER', true), col('name', 'TEXT'), col('department', 'TEXT'), col('hire_date', 'DATE')] },
+  { schema: 'sample_school', name: 'sample_school.courses', table_name: 'courses', read_only: true, columns: [col('course_code', 'TEXT', true), col('title', 'TEXT'), col('credits', 'INTEGER'), col('department', 'TEXT'), col('instructor_id', 'INTEGER')] },
+  { schema: 'sample_school', name: 'sample_school.students', table_name: 'students', read_only: true, columns: [col('student_id', 'INTEGER', true), col('name', 'TEXT'), col('major', 'TEXT'), col('year', 'INTEGER'), col('gpa', 'NUMERIC(3,2)'), col('advisor_id', 'INTEGER')] },
+  { schema: 'sample_school', name: 'sample_school.enrollments', table_name: 'enrollments', read_only: true, columns: [col('enrollment_id', 'INTEGER', true), col('student_id', 'INTEGER'), col('course_code', 'TEXT'), col('semester', 'TEXT'), col('grade', 'TEXT')] },
+  // sample_shop (5 tables)
+  { schema: 'sample_shop', name: 'sample_shop.customers', table_name: 'customers', read_only: true, columns: [col('customer_id', 'INTEGER', true), col('name', 'TEXT'), col('city', 'TEXT'), col('signup_date', 'DATE')] },
+  { schema: 'sample_shop', name: 'sample_shop.products', table_name: 'products', read_only: true, columns: [col('product_id', 'INTEGER', true), col('product_name', 'TEXT'), col('category', 'TEXT'), col('price', 'NUMERIC(10,2)'), col('in_stock', 'BOOLEAN')] },
+  { schema: 'sample_shop', name: 'sample_shop.orders', table_name: 'orders', read_only: true, columns: [col('order_id', 'INTEGER', true), col('customer_id', 'INTEGER'), col('order_date', 'DATE'), col('status', 'TEXT')] },
+  { schema: 'sample_shop', name: 'sample_shop.order_items', table_name: 'order_items', read_only: true, columns: [col('order_item_id', 'INTEGER', true), col('order_id', 'INTEGER'), col('product_id', 'INTEGER'), col('qty', 'INTEGER'), col('unit_price', 'NUMERIC(10,2)')] },
+  { schema: 'sample_shop', name: 'sample_shop.payments', table_name: 'payments', read_only: true, columns: [col('payment_id', 'INTEGER', true), col('order_id', 'INTEGER'), col('method', 'TEXT'), col('amount', 'NUMERIC(10,2)'), col('paid_at', 'TIMESTAMP')] },
+  // sample_company (5 tables)
+  { schema: 'sample_company', name: 'sample_company.departments', table_name: 'departments', read_only: true, columns: [col('department_id', 'INTEGER', true), col('name', 'TEXT'), col('location', 'TEXT')] },
+  { schema: 'sample_company', name: 'sample_company.employees', table_name: 'employees', read_only: true, columns: [col('employee_id', 'INTEGER', true), col('name', 'TEXT'), col('department_id', 'INTEGER'), col('manager_id', 'INTEGER'), col('job_title', 'TEXT'), col('hire_date', 'DATE'), col('resigned_date', 'DATE'), col('base_salary', 'NUMERIC(10,2)')] },
+  { schema: 'sample_company', name: 'sample_company.payroll', table_name: 'payroll', read_only: true, columns: [col('payroll_id', 'INTEGER', true), col('employee_id', 'INTEGER'), col('pay_month', 'DATE'), col('gross_pay', 'NUMERIC(10,2)'), col('bonus', 'NUMERIC(10,2)')] },
+  { schema: 'sample_company', name: 'sample_company.projects', table_name: 'projects', read_only: true, columns: [col('project_id', 'INTEGER', true), col('name', 'TEXT'), col('department_id', 'INTEGER'), col('start_date', 'DATE'), col('end_date', 'DATE'), col('budget', 'NUMERIC(12,2)')] },
+  { schema: 'sample_company', name: 'sample_company.project_assignments', table_name: 'project_assignments', read_only: true, columns: [col('employee_id', 'INTEGER', true), col('project_id', 'INTEGER', true), col('assigned_role', 'TEXT'), col('hours_per_week', 'INTEGER')] },
+]
+
+const SHARED_RELATIONSHIPS = [
+  { from_table: 'sample_school.courses', from_schema: 'sample_school', from_table_name: 'courses', from_column: 'instructor_id', to_table: 'sample_school.instructors', to_schema: 'sample_school', to_table_name: 'instructors', to_column: 'instructor_id' },
+  { from_table: 'sample_school.students', from_schema: 'sample_school', from_table_name: 'students', from_column: 'advisor_id', to_table: 'sample_school.instructors', to_schema: 'sample_school', to_table_name: 'instructors', to_column: 'instructor_id' },
+  { from_table: 'sample_school.enrollments', from_schema: 'sample_school', from_table_name: 'enrollments', from_column: 'student_id', to_table: 'sample_school.students', to_schema: 'sample_school', to_table_name: 'students', to_column: 'student_id' },
+  { from_table: 'sample_school.enrollments', from_schema: 'sample_school', from_table_name: 'enrollments', from_column: 'course_code', to_table: 'sample_school.courses', to_schema: 'sample_school', to_table_name: 'courses', to_column: 'course_code' },
+  { from_table: 'sample_shop.orders', from_schema: 'sample_shop', from_table_name: 'orders', from_column: 'customer_id', to_table: 'sample_shop.customers', to_schema: 'sample_shop', to_table_name: 'customers', to_column: 'customer_id' },
+  { from_table: 'sample_shop.order_items', from_schema: 'sample_shop', from_table_name: 'order_items', from_column: 'order_id', to_table: 'sample_shop.orders', to_schema: 'sample_shop', to_table_name: 'orders', to_column: 'order_id' },
+  { from_table: 'sample_shop.order_items', from_schema: 'sample_shop', from_table_name: 'order_items', from_column: 'product_id', to_table: 'sample_shop.products', to_schema: 'sample_shop', to_table_name: 'products', to_column: 'product_id' },
+  { from_table: 'sample_shop.payments', from_schema: 'sample_shop', from_table_name: 'payments', from_column: 'order_id', to_table: 'sample_shop.orders', to_schema: 'sample_shop', to_table_name: 'orders', to_column: 'order_id' },
+  { from_table: 'sample_company.employees', from_schema: 'sample_company', from_table_name: 'employees', from_column: 'department_id', to_table: 'sample_company.departments', to_schema: 'sample_company', to_table_name: 'departments', to_column: 'department_id' },
+  { from_table: 'sample_company.employees', from_schema: 'sample_company', from_table_name: 'employees', from_column: 'manager_id', to_table: 'sample_company.employees', to_schema: 'sample_company', to_table_name: 'employees', to_column: 'employee_id' },
+  { from_table: 'sample_company.payroll', from_schema: 'sample_company', from_table_name: 'payroll', from_column: 'employee_id', to_table: 'sample_company.employees', to_schema: 'sample_company', to_table_name: 'employees', to_column: 'employee_id' },
+  { from_table: 'sample_company.projects', from_schema: 'sample_company', from_table_name: 'projects', from_column: 'department_id', to_table: 'sample_company.departments', to_schema: 'sample_company', to_table_name: 'departments', to_column: 'department_id' },
+  { from_table: 'sample_company.project_assignments', from_schema: 'sample_company', from_table_name: 'project_assignments', from_column: 'employee_id', to_table: 'sample_company.employees', to_schema: 'sample_company', to_table_name: 'employees', to_column: 'employee_id' },
+  { from_table: 'sample_company.project_assignments', from_schema: 'sample_company', from_table_name: 'project_assignments', from_column: 'project_id', to_table: 'sample_company.projects', to_schema: 'sample_company', to_table_name: 'projects', to_column: 'project_id' },
+]
+
 const exercise = (id, level, title, prompt, skills, hint, solution) => ({ id, level, title, prompt, skills, hint, solution })
 // Only the solutions that are SELECT * FROM <table> [LIMIT n] run in the mock.
 const EXERCISES = {
@@ -181,7 +220,22 @@ export async function mockRequest(method, rawPath, body, token) {
   }
   if (path === '/api/schema/metadata') {
     const fixture = FIXTURES[workspace.dataset]
-    return R(200, { schema: `user_${userId}`, user_id: userId, tables: fixture?.tables ?? [], relationships: fixture?.relationships ?? [], total_tables: fixture?.tables.length ?? 0 })
+    const schema = `user_${userId}`
+    const ownTables = (fixture?.tables ?? []).map((t) => ({
+      ...t,
+      schema,
+      table_name: t.name,
+    }))
+    const ownRels = (fixture?.relationships ?? []).map((r) => ({
+      ...r,
+      from_schema: schema,
+      from_table_name: r.from_table,
+      to_schema: schema,
+      to_table_name: r.to_table,
+    }))
+    const tables = [...ownTables, ...SHARED_SAMPLES]
+    const relationships = [...ownRels, ...SHARED_RELATIONSHIPS]
+    return R(200, { schema, user_id: userId, tables, relationships, total_tables: tables.length })
   }
   if (path === '/api/query/execute') {
     const sql = (body?.sql || '').trim()

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { GAP, WIDTH, edgePath, tableKey, relationshipKey } from '../lib/graph.js'
+import { getTableGroupKey, groupTables } from '../lib/schema-group.js'
 
 const ROW = 24
 const columnsPerRow = 2
@@ -8,9 +9,29 @@ const V_GAP = 32
 export default function SchemaGraph({ metadata, selectedTable = null, onSelectTable = null }) {
   const [zoom, setZoom] = useState(1)
   const [fitToView, setFitToView] = useState(false)
+  const [activeFilter, setActiveFilter] = useState('all')
   const canvasRef = useRef(null)
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 360 })
   const tables = metadata?.tables ?? []
+  const groups = groupTables(tables, metadata?.schema)
+
+  useLayoutEffect(() => {
+    if (!selectedTable) return
+    const target = tables.find((t) => tableKey(t, metadata?.schema) === selectedTable)
+    if (!target) return
+    const gKey = getTableGroupKey(target, metadata?.schema)
+    if (activeFilter !== 'all' && activeFilter !== gKey) {
+      setActiveFilter(gKey)
+    }
+  }, [selectedTable, tables, metadata?.schema])
+
+  const filteredTables = activeFilter === 'all'
+    ? tables
+    : tables.filter((t) => getTableGroupKey(t, metadata?.schema) === activeFilter)
+  const displayedTables = (activeFilter === 'all' || !filteredTables.length)
+    ? tables
+    : filteredTables
+  const displayedKeys = new Set(displayedTables.map((t) => tableKey(t, metadata?.schema)))
 
   useLayoutEffect(() => {
     const canvas = canvasRef.current
@@ -28,18 +49,18 @@ export default function SchemaGraph({ metadata, selectedTable = null, onSelectTa
   }, [tables.length > 0])
 
   const tableHeight = (t) => 46 + (t?.columns?.length ?? 0) * ROW
-  const numRows = Math.ceil(tables.length / columnsPerRow)
+  const numRows = Math.ceil(displayedTables.length / columnsPerRow)
   const rowYs = []
   let curY = 24
   for (let r = 0; r < numRows; r++) {
     rowYs[r] = curY
-    const t0 = tables[r * columnsPerRow]
-    const t1 = tables[r * columnsPerRow + 1]
+    const t0 = displayedTables[r * columnsPerRow]
+    const t1 = displayedTables[r * columnsPerRow + 1]
     const rh = Math.max(tableHeight(t0), t1 ? tableHeight(t1) : 0)
     curY += rh + V_GAP
   }
   const diagramHeight = curY + 12
-  const diagramWidth = Math.min(tables.length, columnsPerRow) * (WIDTH + GAP) + 48
+  const diagramWidth = Math.min(displayedTables.length, columnsPerRow) * (WIDTH + GAP) + 48
   const fitZoom = canvasSize.width > 0
     ? Math.min(1, (canvasSize.width - 1) / diagramWidth, (canvasSize.height - 1) / diagramHeight)
     : 1
@@ -50,7 +71,7 @@ export default function SchemaGraph({ metadata, selectedTable = null, onSelectTa
       canvasRef.current.scrollLeft = 0
       canvasRef.current.scrollTop = 0
     }
-  }, [fitToView, displayZoom])
+  }, [fitToView, displayZoom, activeFilter])
 
   if (!tables.length) return <p className="muted">นำเข้าชุดข้อมูลเพื่อดูแผนภาพความสัมพันธ์</p>
 
@@ -59,7 +80,51 @@ export default function SchemaGraph({ metadata, selectedTable = null, onSelectTa
     setFitToView(false)
   }
 
-  const positions = new Map(tables.map((table, index) => {
+  const handleMouseDown = (e) => {
+    if (e.button !== 0) return
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const startX = e.clientX
+    const startY = e.clientY
+    const startScrollLeft = canvas.scrollLeft
+    const startScrollTop = canvas.scrollTop
+    let isPanning = false
+
+    const onMouseMove = (moveEvent) => {
+      const dx = moveEvent.clientX - startX
+      const dy = moveEvent.clientY - startY
+      if (!isPanning && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+        isPanning = true
+        canvas.style.cursor = 'grabbing'
+        canvas.style.userSelect = 'none'
+      }
+      if (isPanning) {
+        canvas.scrollLeft = startScrollLeft - dx
+        canvas.scrollTop = startScrollTop - dy
+      }
+    }
+
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove)
+      window.removeEventListener('mouseup', onMouseUp)
+      window.removeEventListener('blur', onMouseUp)
+      canvas.style.cursor = 'grab'
+      canvas.style.userSelect = ''
+      if (isPanning) {
+        const captureClick = (clickEvent) => {
+          clickEvent.stopPropagation()
+          window.removeEventListener('click', captureClick, true)
+        }
+        window.addEventListener('click', captureClick, true)
+      }
+    }
+
+    window.addEventListener('mousemove', onMouseMove)
+    window.addEventListener('mouseup', onMouseUp)
+    window.addEventListener('blur', onMouseUp, { once: true })
+  }
+
+  const positions = new Map(displayedTables.map((table, index) => {
     const r = Math.floor(index / columnsPerRow)
     const col = index % columnsPerRow
     return [tableKey(table, metadata.schema), {
@@ -69,12 +134,48 @@ export default function SchemaGraph({ metadata, selectedTable = null, onSelectTa
     }]
   }))
 
-  const relationships = metadata.relationships ?? []
+  const allRelationships = metadata?.relationships ?? []
+  const relationships = allRelationships.filter((relation) => {
+    const fromKey = relationshipKey(relation, 'from', metadata)
+    const toKey = relationshipKey(relation, 'to', metadata)
+    return displayedKeys.has(fromKey) && displayedKeys.has(toKey)
+  })
 
   return (
     <div className="schema-graph">
       <div className="schema-graph-header">
-        <p className="muted small">ตารางทั้งหมด ({tables.length}) · คลิกตารางในแผนภาพเพื่อดูรายละเอียดในแถบด้านซ้าย</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+          <p className="muted small">ตาราง{activeFilter === 'all' ? 'ทั้งหมด' : 'ในชุดนี้'} ({displayedTables.length}{activeFilter !== 'all' ? ` จาก ${tables.length}` : ''}) · คลิกตารางในแผนภาพเพื่อดูรายละเอียดในแถบด้านซ้าย</p>
+          {groups.length > 1 && (
+            <div role="tablist" aria-label="กรองชุดข้อมูล ER" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', alignItems: 'center' }}>
+              <button
+                type="button"
+                role="tab"
+                className={activeFilter === 'all' ? undefined : 'secondary'}
+                aria-selected={activeFilter === 'all'}
+                aria-pressed={activeFilter === 'all'}
+                onClick={() => setActiveFilter('all')}
+                style={{ padding: '2px 8px', fontSize: '11px', borderRadius: '6px' }}
+              >
+                ทั้งหมด ({tables.length})
+              </button>
+              {groups.map((g) => (
+                <button
+                  key={g.key}
+                  type="button"
+                  role="tab"
+                  className={activeFilter === g.key ? undefined : 'secondary'}
+                  aria-selected={activeFilter === g.key}
+                  aria-pressed={activeFilter === g.key}
+                  onClick={() => setActiveFilter(g.key)}
+                  style={{ padding: '2px 8px', fontSize: '11px', borderRadius: '6px' }}
+                >
+                  {g.shortLabel} ({g.tables.length})
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <span className="er-zoom">
           <button type="button" className="secondary" onClick={() => changeZoom(-0.15)} title="ย่อขนาด">-</button>
           <span>{Math.round(displayZoom * 100)}%</span>
@@ -84,7 +185,7 @@ export default function SchemaGraph({ metadata, selectedTable = null, onSelectTa
         </span>
       </div>
       <p id="er-text-alternative" className="sr-only">โครงสร้างแบบข้อความ: อ่านชื่อ คอลัมน์ ชนิดข้อมูล และ Primary key ใน “ตารางที่ใช้งานได้” ความสัมพันธ์ของ Foreign key อยู่ในรายการใต้แผนภาพ</p>
-      <div className="er-canvas" style={{ overflow: 'auto' }} ref={canvasRef} role="region" aria-label="เลื่อนแผนภาพ ER" tabIndex={0}>
+      <div className="er-canvas" style={{ overflow: 'auto', cursor: 'grab' }} ref={canvasRef} role="region" aria-label="เลื่อนแผนภาพ ER" tabIndex={0} onMouseDown={handleMouseDown}>
       <svg
         style={{ width: `${diagramWidth * displayZoom}px`, height: `${diagramHeight * displayZoom}px`, minWidth: `${diagramWidth * displayZoom}px` }}
         role="img"
@@ -119,9 +220,11 @@ export default function SchemaGraph({ metadata, selectedTable = null, onSelectTa
             <title>{`${relation.from_table}.${relation.from_column} → ${relation.to_table}.${relation.to_column}`}</title>
           </path>
         })}
-        {tables.map((table) => {
+        {displayedTables.map((table) => {
           const key = tableKey(table, metadata.schema)
-          const { x, y } = positions.get(key)
+          const pos = positions.get(key)
+          if (!pos) return null
+          const { x, y } = pos
           const tHeight = tableHeight(table)
           const isSelected = selectedTable === key
           const duplicateName = tables.some((other) => other !== table && other.name === table.name)
@@ -170,9 +273,16 @@ export default function SchemaGraph({ metadata, selectedTable = null, onSelectTa
       </svg>
       </div>
       <p className="muted small" style={{ marginTop: '12px' }}>PK = Primary key · ลูกศรจาก Foreign key ไปยังตารางที่อ้างอิง</p>
-      {relationships.length > 0 && <ul className="relationship-list">
-        {relationships.map((r, index) => <li key={index}>{r.from_table}.{r.from_column} → {r.to_table}.{r.to_column}</li>)}
-      </ul>}
+      {relationships.length > 0 && (
+        <details style={{ marginTop: '8px' }}>
+          <summary className="muted small" style={{ cursor: 'pointer', userSelect: 'none' }}>
+            ดูรายการความสัมพันธ์ Foreign key ({relationships.length} เส้น)
+          </summary>
+          <ul className="relationship-list" style={{ marginTop: '6px' }}>
+            {relationships.map((r, index) => <li key={index}>{r.from_table}.{r.from_column} → {r.to_table}.{r.to_column}</li>)}
+          </ul>
+        </details>
+      )}
     </div>
   )
 }
