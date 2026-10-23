@@ -38,6 +38,18 @@ def refused():
     raise ClientError({"Error": {"Code": "ConditionalCheckFailedException", "Message": "local condition"}}, "LocalFixture")
 
 
+def fixture_id_in_use(conn, uid, name):
+    """True when the server has a role, database or schema that a fixture ID would reuse.
+
+    Besides the current tenant name this covers the old design's role r_<uid> and schema user_<uid>.
+    """
+    legacy_role, legacy_schema = f"r_{uid}", f"user_{uid}"
+    return bool(
+        conn.run("SELECT 1 FROM pg_roles WHERE rolname IN (:name, :legacy)", name=name, legacy=legacy_role)
+        or conn.run("SELECT 1 FROM pg_database WHERE datname = :name", name=name)
+        or conn.run("SELECT 1 FROM pg_namespace WHERE nspname = :schema", schema=legacy_schema))
+
+
 class MemoryTable:
     """Apply only the production expressions this fixture exercises; reject unknown ones."""
     def __init__(self, key="user_id"):
@@ -174,10 +186,7 @@ class LocalSystem:
             # Fixed fixture IDs must be unused; do not overwrite an existing playground.
             conn = db.master()
             try:
-                name = db.tenant_name(uid)
-                existing = conn.run("SELECT 1 FROM pg_roles WHERE rolname = :name", name=name)
-                existing += conn.run("SELECT 1 FROM pg_database WHERE datname = :name", name=name)
-                if existing:
+                if fixture_id_in_use(conn, uid, db.tenant_name(uid)):
                     raise RuntimeError("Local fixture ID already exists; inspect before cleanup")
             finally:
                 conn.close()
