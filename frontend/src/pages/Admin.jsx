@@ -5,7 +5,7 @@ import { api, auth } from '../lib/api.js'
 const date = (value) => value ? new Date(Number(value) * 1000).toLocaleString('th-TH') : '—'
 const columns = {
   users: [['email', 'อีเมล'], ['user_id', 'รหัสผู้ใช้'], ['role', 'สิทธิ์'], ['status', 'สถานะบัญชี']],
-  playgrounds: [['user_id', 'เจ้าของ (รหัสผู้ใช้)'], ['schema_name', 'Schema'], ['status', 'สถานะ'], ['last_active_at', 'ใช้งานล่าสุด']],
+  playgrounds: [['user_id', 'เจ้าของ (รหัสผู้ใช้)'], ['database_name', 'Database'], ['status', 'สถานะ'], ['last_active_at', 'ใช้งานล่าสุด']],
 }
 
 export default function Admin() {

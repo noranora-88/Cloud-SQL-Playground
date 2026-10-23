@@ -17,7 +17,7 @@ from lambdas.shared.response import err, internal_error, ok, json_object
 logger = logging.getLogger(__name__)
 _tables = None
 USER_FIELDS = ("email", "user_id", "role", "enabled", "status", "created_at")
-PLAYGROUND_FIELDS = ("user_id", "schema_name", "status", "created_at", "last_active_at")
+PLAYGROUND_FIELDS = ("user_id", "database_name", "schema_name", "status", "created_at", "last_active_at")
 
 
 def tables():

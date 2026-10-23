@@ -60,11 +60,13 @@ class AdminTests(unittest.TestCase):
     def test_playgrounds_exclude_share_records_and_credentials(self):
         self.playgrounds.scan.return_value = {"Items": [
             {"user_id": "share#abc", "sql": "private query"},
-            {"user_id": "0123456789ab", "status": "ACTIVE", "schema_name": "user_0123456789ab",
+            {"user_id": "0123456789ab", "status": "ACTIVE", "database_name": "stu_0123456789ab",
+             "schema_name": "workspace", "db_role": "stu_0123456789ab",
              "secret_name": "PRIVATE", "query_history": ["PRIVATE"], "lease_token": "PRIVATE"}]}
         res = self.invoke("/admin/playgrounds")
         data = json.loads(res["body"])
         self.assertEqual(len(data["items"]), 1)
+        self.assertEqual(data["items"][0]["database_name"], "stu_0123456789ab")
         self.assertNotIn("PRIVATE", res["body"])
         self.assertNotIn("private query", res["body"])
 
