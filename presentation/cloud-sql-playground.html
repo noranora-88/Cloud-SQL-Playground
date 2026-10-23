@@ -341,7 +341,7 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
     <h2 class="reveal d1">เปิดเบราว์เซอร์ ได้ฐานข้อมูล<i>ส่วนตัว</i>ทันที</h2>
     <div class="steps">
         <div class="step reveal d2"><div class="num">01</div><h3>เข้าสู่ระบบ</h3><p class="small">ล็อกอินแล้วได้ JWT</p></div>
-        <div class="step reveal d3"><div class="num">02</div><h3>สร้าง playground</h3><p class="small">schema และ role ของตัวเอง</p></div>
+        <div class="step reveal d3"><div class="num">02</div><h3>สร้าง playground</h3><p class="small">database และ role ของตัวเอง</p></div>
         <div class="step reveal d4"><div class="num">03</div><h3>นำเข้า dataset</h3><p class="small">สามชุดตัวอย่าง พร้อมโจทย์ฝึก 30 ข้อ</p></div>
         <div class="step reveal d4"><div class="num">04</div><h3>รัน SQL</h3><p class="small">Monaco editor ตัดที่ 10 วินาที</p></div>
         <div class="step reveal d5"><div class="num">05</div><h3>ทบทวนผล</h3><p class="small">ประวัติ query และลิงก์แชร์</p></div>
@@ -389,7 +389,7 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
         <div class="reveal d2">
             <div class="num">On-demand provisioning</div>
             <h3>สร้างเมื่อกดสร้าง ลบเมื่อเลิกใช้</h3>
-            <p class="body">ผู้ใช้แต่ละคนได้ schema และ role ใหม่ตามคำขอ ส่วน Lambda จ่ายตามจำนวนคำขอ ไม่มีเซิร์ฟเวอร์ให้ดูแล</p>
+            <p class="body">ผู้ใช้แต่ละคนได้ database และ role ใหม่ตามคำขอ ส่วน Lambda จ่ายตามจำนวนคำขอ ไม่มีเซิร์ฟเวอร์ให้ดูแล</p>
             <span class="tag">POST /session</span>
         </div>
         <div class="reveal d3">
@@ -399,7 +399,7 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
             <span class="tag">rate(5 minutes)</span>
         </div>
     </div>
-    <aside class="notes">สองแนวคิดของวิชา: on-demand (POST /session สร้าง schema + role) · event-driven (EventBridge เรียก Cleanup ทุก 5 นาที)</aside>
+    <aside class="notes">สองแนวคิดของวิชา: on-demand (POST /session สร้าง database + role) · event-driven (EventBridge เรียก Cleanup ทุก 5 นาที)</aside>
 </section>
 
 <!-- ===== 06 ISOLATION ===== -->
@@ -408,21 +408,24 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
     <h2 class="reveal d1">แยกผู้ใช้ที่ระดับ<i>ฐานข้อมูล</i></h2>
     <div class="iso">
         <div class="code reveal d2">
-<span class="k">CREATE SCHEMA</span> user_&lt;uid&gt;;<br>
-<span class="k">CREATE ROLE</span> r_&lt;uid&gt; <span class="k">LOGIN</span><br>
+<span class="k">CREATE ROLE</span> stu_&lt;uid&gt; <span class="k">LOGIN</span><br>
 &nbsp;&nbsp;<span class="k">CONNECTION LIMIT</span> 3;<br>
-<span class="k">ALTER ROLE</span> r_&lt;uid&gt;<br>
+<span class="k">ALTER ROLE</span> stu_&lt;uid&gt;<br>
 &nbsp;&nbsp;<span class="k">SET</span> statement_timeout = <span class="s">'10s'</span>;<br>
-<span class="k">ALTER ROLE</span> r_&lt;uid&gt;<br>
-&nbsp;&nbsp;<span class="k">SET</span> search_path = user_&lt;uid&gt;;
+<span class="k">CREATE DATABASE</span> stu_&lt;uid&gt;<br>
+&nbsp;&nbsp;<span class="k">TEMPLATE</span> stu_template;<br>
+<span class="k">REVOKE ALL ON DATABASE</span> stu_&lt;uid&gt;<br>
+&nbsp;&nbsp;<span class="k">FROM</span> PUBLIC;<br>
+<span class="k">GRANT CONNECT, TEMPORARY</span><br>
+&nbsp;&nbsp;<span class="k">ON DATABASE</span> stu_&lt;uid&gt; <span class="k">TO</span> stu_&lt;uid&gt;;
         </div>
         <div class="pts">
-            <div class="reveal d3"><h3>หนึ่งคน หนึ่ง schema หนึ่ง role</h3><p class="small">uid ยาว 12 ตัวอักษรฐานสิบหก มาจาก JWT ที่ตรวจแล้ว ไม่รับจาก client</p></div>
+            <div class="reveal d3"><h3>หนึ่งคน หนึ่ง database หนึ่ง role</h3><p class="small">SQL ทางซ้ายเป็นตัวอย่างย่อจาก lambdas/shared/db.py · uid ยาว 12 ตัวอักษรฐานสิบหก มาจาก JWT ที่ตรวจแล้ว ไม่รับจาก client</p></div>
             <div class="reveal d4"><h3>รหัสผ่านอยู่ใน Secrets Manager</h3><p class="small">แยกต่อผู้ใช้ ไม่เก็บในโค้ดหรือฐานข้อมูลแอป</p></div>
             <div class="reveal d5"><h3>ฐานข้อมูลกันอีกชั้น</h3><p class="small">ต่อให้การตรวจ SQL ฝั่งแอปพลาด สิทธิ์ของ role ยังจำกัดอยู่</p></div>
         </div>
     </div>
-    <aside class="notes">อ่าน SQL ทางซ้ายสั้นๆ · uid มาจาก JWT ที่ตรวจแล้ว ไม่รับจาก client · ฐานข้อมูลเป็นด่านสุดท้าย</aside>
+    <aside class="notes">อ่าน SQL ทางซ้ายสั้นๆ · เป็นตัวอย่างย่อจาก db.create_playground() ใน lambdas/shared/db.py ของจริงยังตั้ง search_path = workspace, สร้าง database แบบ ALLOW_CONNECTIONS false แล้วเปิดหลัง REVOKE/GRANT และสร้าง schema workspace · uid มาจาก JWT ที่ตรวจแล้ว ไม่รับจาก client · ฐานข้อมูลเป็นด่านสุดท้าย</aside>
 </section>
 
 <!-- ===== 07 DATA MODEL ===== -->
@@ -437,17 +440,17 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
                 <div class="ent-body"><div class="key"><span># user_id</span><span>share#&lt;id&gt;</span></div><div class="ref"><span>created_by</span><span>&lt;uid&gt;</span></div><div><span>sql</span><span>คำสั่งที่แชร์</span></div></div></div>
         </div>
         <div class="ent root reveal d3"><div class="ent-head"><span>DynamoDB · sqlpg-playgrounds</span><b>Playground · หนึ่งรายการต่อคน</b></div>
-            <div class="ent-body"><div class="key"><span># user_id</span><span>&lt;uid&gt;</span></div><div class="ref"><span>schema_name</span><span>user_&lt;uid&gt;</span></div><div class="ref"><span>db_role</span><span>r_&lt;uid&gt;</span></div><div class="ref"><span>secret_name</span><span>sqlpg/pg/&lt;uid&gt;</span></div><div><span>status</span><span>CREATING · ACTIVE · DELETING</span></div><div><span>last_active_at</span><span>นับเวลา idle</span></div><div><span>query_history</span><span>30 รายการล่าสุด</span></div></div></div>
+            <div class="ent-body"><div class="key"><span># user_id</span><span>&lt;uid&gt;</span></div><div class="ref"><span>database_name</span><span>stu_&lt;uid&gt;</span></div><div class="ref"><span>db_role</span><span>stu_&lt;uid&gt;</span></div><div class="ref"><span>secret_name</span><span>sqlpg/pg/&lt;uid&gt;</span></div><div><span>status</span><span>CREATING · ACTIVE · DELETING</span></div><div><span>last_active_at</span><span>นับเวลา idle</span></div><div><span>query_history</span><span>30 รายการล่าสุด</span></div></div></div>
         <div class="dm-col r reveal d4">
             <div class="ent"><div class="ent-head"><span>Secrets Manager</span><b>Secret</b></div>
-                <div class="ent-body"><div class="key"><span># name</span><span>sqlpg/pg/&lt;uid&gt;</span></div><div><span>username</span><span>r_&lt;uid&gt;</span></div><div><span>password</span><span>สุ่มต่อผู้ใช้</span></div></div></div>
+                <div class="ent-body"><div class="key"><span># name</span><span>sqlpg/pg/&lt;uid&gt;</span></div><div><span>username</span><span>stu_&lt;uid&gt;</span></div><div><span>password</span><span>สุ่มต่อผู้ใช้</span></div></div></div>
             <div class="ent"><div class="ent-head"><span>PostgreSQL</span><b>Role</b></div>
-                <div class="ent-body"><div class="key"><span># rolname</span><span>r_&lt;uid&gt;</span></div><div><span>CONNECTION LIMIT</span><span>3</span></div><div><span>statement_timeout</span><span>10s</span></div></div></div>
-            <div class="ent"><div class="ent-head"><span>PostgreSQL</span><b>Schema</b></div>
-                <div class="ent-body"><div class="key"><span># nspname</span><span>user_&lt;uid&gt;</span></div><div><span>สิทธิ์ของ role</span><span>USAGE, CREATE</span></div></div></div>
+                <div class="ent-body"><div class="key"><span># rolname</span><span>stu_&lt;uid&gt;</span></div><div><span>CONNECTION LIMIT</span><span>3</span></div><div><span>statement_timeout</span><span>10s</span></div></div></div>
+            <div class="ent"><div class="ent-head"><span>PostgreSQL</span><b>Database</b></div>
+                <div class="ent-body"><div class="key"><span># datname</span><span>stu_&lt;uid&gt;</span></div><div><span>CONNECT</span><span>role ของตัวเองเท่านั้น</span></div><div><span>schema workspace</span><span>USAGE, CREATE</span></div></div></div>
         </div>
     </div>
-    <aside class="notes">ข้อมูลของผู้ใช้หนึ่งคนอยู่สามที่: DynamoDB, Secrets Manager, PostgreSQL · รายการ playground จดชื่อ schema, role และ secret · ทุกชื่อสร้างจาก uid ตัวเดียวกัน · ลิงก์แชร์อยู่ตารางเดียวกับ playground ใช้ key share#id</aside>
+    <aside class="notes">ข้อมูลของผู้ใช้หนึ่งคนอยู่สามที่: DynamoDB, Secrets Manager, PostgreSQL · รายการ playground จดชื่อ database, role และ secret · ทุกชื่อสร้างจาก uid ตัวเดียวกัน · ลิงก์แชร์อยู่ตารางเดียวกับ playground ใช้ key share#id</aside>
 </section>
 
 <!-- ===== 08 ISOLATION RESULT ===== -->
@@ -551,7 +554,7 @@ body.editing [contenteditable="true"] { outline: 1px dashed var(--gold); outline
         <div class="reveal d3"><div class="num">รวมส่วนที่ตกหล่น</div><div class="big">$31.96<small> / $32.89</small></div><p class="small">เพิ่ม DynamoDB, Secrets Manager API, CloudWatch และ VPC endpoint</p></div>
         <div class="reveal d4"><div class="num">ถ้า poll ทุก 15 วินาที</div><div class="big">+$1.20<small> / +$2.40</small></div><p class="small">ส่วนใหญ่คือค่าเขียน lease ใน DynamoDB</p></div>
     </div>
-    <p class="cost-note reveal d5">VPC endpoint ของ Secrets Manager คิด 2 AZ ตามแบบ = $14.60 ตอนนี้บัญชีจริงลดเหลือ 1 AZ ชั่วคราว (Person 1 แจ้ง) รวมจะเป็นราว $24.66 / $25.59 ทั้งหมดเป็นประมาณการ ไม่ใช่ใบแจ้งหนี้</p>
+    <p class="cost-note reveal d5">VPC endpoint ของ Secrets Manager คิด 2 AZ ตามแบบ = $14.60 ตอนนี้บัญชีจริงลดเหลือ 1 AZ ชั่วคราว (Person 1 แจ้ง) รวมจะเป็นราว $24.66 / $25.59 ทั้งหมดเป็นประมาณการ ไม่ใช่ใบแจ้งหนี้ · งบ Learner Lab $50 เป็นงบต่อเทอมรวม ประมาณการของทีมราว $47–$51 จึงใกล้เส้นงบ</p>
     <aside class="notes">สามตัวเลข: แกนหลัก, รวมที่ตกหล่น, ผลของ polling · endpoint 2 AZ ตามแบบ ของจริงตอนนี้ 1 AZ · เป็นประมาณการ</aside>
 </section>
 
