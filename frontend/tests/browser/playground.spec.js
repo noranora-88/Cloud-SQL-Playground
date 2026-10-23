@@ -53,7 +53,7 @@ test('draft storage errors keep the editor usable and explain that SQL is not sa
 test('sample SQL with quoted fixture names still runs in mock mode', async ({ page }) => {
   await login(page)
   await provision(page)
-  await page.locator('.table-explorer > details').filter({ hasText: 'students' })
+  await page.locator('.table-explorer details').filter({ hasText: 'students' })
     .getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true }).click()
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
   await expect(page.getByRole('region', { name: 'ผลลัพธ์ query' }).locator('tbody tr')).toHaveCount(3)
@@ -323,6 +323,8 @@ test('company dataset: import warning, then the self reference of employees is d
 
   await page.getByRole('button', { name: 'นำเข้า', exact: true }).click()
   await expect(page.locator('.relationship-list')).toContainText('employees.manager_id → employees.id')
+  // Shared sample schemas also have an employees self reference; keep the diagram on the private tables.
+  await page.getByRole('tab', { name: /^ตารางส่วนตัว/ }).click()
   const loop = page.locator('path.fk-self')
   await expect(loop).toHaveCount(1)
   const box = await loop.boundingBox()
@@ -514,7 +516,7 @@ for (const width of [1280, 640, 390, 320]) {
     await expect(selection).toHaveValue('shop')
     await expect(page.locator('#dataset-current')).toHaveText('ตารางส่วนตัวครบชุด: School')
     await expect(selection).toHaveAccessibleDescription(/ตารางที่มีอยู่ยังไม่เปลี่ยน.*School/)
-    await expect(page.locator('.table-explorer > details').filter({ hasText: 'students' })).toHaveCount(1)
+    await expect(page.locator('.table-explorer details').filter({ hasText: 'students' })).toHaveCount(1)
     await expect(page.locator('#share-scope')).toContainText('(Shop)')
     await expect(page.getByRole('checkbox', { name: 'Explain', exact: true })).toHaveAccessibleDescription(/แผนการประมวลผล/)
     await page.getByRole('tab', { name: /โจทย์ฝึก/ }).click()
@@ -544,7 +546,7 @@ for (const width of [1280, 390]) {
     if (!await explorer.getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true }).first().isVisible()) {
       await explorer.locator(':scope > summary').click()
     }
-    const insert = explorer.locator(':scope > details').filter({ hasText: 'students' })
+    const insert = explorer.locator('details').filter({ hasText: 'students' })
       .getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true })
     const modal = page.locator('.modal-card[role="dialog"]')
     await insert.click()
@@ -579,7 +581,7 @@ test('samples keep failed SQL until consent but untouched inserted samples need 
   await typeSql(page, 'SELECT name FROM students;')
   await page.getByRole('button', { name: 'รัน SQL', exact: true }).click()
   await expect(page.locator('.message.error')).toContainText('Mock รองรับ')
-  const sample = table => page.locator('.table-explorer > details').filter({ hasText: table })
+  const sample = table => page.locator('.table-explorer details').filter({ hasText: table })
     .getByRole('button', { name: 'ใส่ตัวอย่าง SQL', exact: true })
   const modal = page.locator('.modal-card[role="dialog"]')
   await sample('students').click()
@@ -621,7 +623,7 @@ for (const width of [1280, 320]) {
     await modal.getByRole('button', { name: 'ยกเลิก' }).click()
     await expect(modal).toBeHidden()
     await expect(page.locator('#dataset-current')).toHaveText('ตารางส่วนตัวครบชุด: School')
-    await expect(page.locator('.table-explorer > details').filter({ hasText: 'students' })).toHaveCount(1)
+    await expect(page.locator('.table-explorer details').filter({ hasText: 'students' })).toHaveCount(1)
     await expect(page.getByLabel('เลือกชุดข้อมูล', { exact: true })).toHaveValue('shop')
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
     await page.screenshot({ path: test.info().outputPath(`action-scope-${width}.png`), fullPage: true })
