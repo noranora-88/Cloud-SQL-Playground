@@ -41,6 +41,8 @@ PUBLIC_ROUTES = [
 ]
 
 PROTECTED_ROUTES = [
+    # Renewal needs a still-valid JWT; lambdas/login/app.py checks it again against the users table.
+    "POST /auth/renew",
     "GET /admin/users",
     "POST /admin/users",
     "GET /admin/playgrounds",

@@ -131,6 +131,8 @@ class TestSetupNewAccount(unittest.TestCase):
         self.assertIn("POST /upload-url", setup_new_account.PUBLIC_ROUTES)
 
         # Protected routes
+        self.assertIn("POST /auth/renew", setup_new_account.PROTECTED_ROUTES)
+        self.assertNotIn("POST /auth/renew", setup_new_account.PUBLIC_ROUTES)
         self.assertIn("GET /session", setup_new_account.PROTECTED_ROUTES)
         self.assertIn("POST /session", setup_new_account.PROTECTED_ROUTES)
         self.assertIn("DELETE /session", setup_new_account.PROTECTED_ROUTES)
