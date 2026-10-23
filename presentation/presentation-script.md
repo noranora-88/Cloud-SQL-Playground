@@ -206,6 +206,8 @@
 
 **ถ้าถูกถาม:** อัปโหลด CSV: ระบบออก presigned URL ให้แล้ว แต่ยังไม่มีการนำไฟล์เข้าฐานข้อมูล
 
+**บนสไลด์ (ไม่พูด):** บรรทัดเล็กใต้คอลัมน์ขวาของสไลด์เป็นงานต่อด้านระบบ 8 ข้อ ใช้ตอบถ้าถูกถามเท่านั้น: admission control 20 playground ACTIVE · ตรวจขนาด database ก่อนเขียน (~200 MB) · reassert work_mem · ลิงก์แชร์ id ยาว + หมดอายุ · import CSV ของตัวเอง · storage autoscaling (production) · RDS Proxy / read replica ตามขนาดที่โต · CloudFront + HTTPS ทั้ง 8 ข้อยังไม่ได้ทำก่อนพูด รายละเอียดอยู่ในตาราง Q&A ด้านล่าง
+
 **คิว:** ไปหน้า 14
 
 ---
