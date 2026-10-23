@@ -22,7 +22,8 @@ Resources:
           Value: sql-playground-vpc
 
   # ==========================================
-  # 2. Private Subnets (Multi-AZ)
+  # 2. Private Subnets (2 AZ: RDS DB subnet group ต้องมี subnet อย่างน้อย 2 AZ
+  #    แต่ตัว RDS instance รันแบบ Single-AZ ไม่ใช่ Multi-AZ)
   # ==========================================
   PrivateSubnetAZA:
     Type: AWS::EC2::Subnet
