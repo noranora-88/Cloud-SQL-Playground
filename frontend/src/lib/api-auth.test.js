@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 let values
-let api, auth
+let api, auth, displayError
 beforeEach(async () => {
   vi.resetModules()
   vi.stubEnv('VITE_USE_MOCK', 'false')
@@ -12,7 +12,7 @@ beforeEach(async () => {
     setItem: (key, value) => values.set(key, String(value)),
     removeItem: (key) => values.delete(key),
   })
-  ;({ api, auth } = await import('./api.js'))
+  ;({ api, auth, displayError } = await import('./api.js'))
   auth.set('fixture-token', '0123456789ab')
 })
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers() })
@@ -98,4 +98,40 @@ test('auth timing accounts for server clock offset and clearing never removes SQ
   auth.clear()
   expect(auth.expiresAt).toBe(null)
   expect(values.get('sqlpg_draft_0123456789ab')).toBe('SELECT 1;')
+})
+
+test('a late 401 for an old token does not discard a renewed token', async () => {
+  let release
+  vi.stubGlobal('fetch', vi.fn().mockReturnValue(new Promise((resolve) => { release = () => resolve({ status: 401, json: async () => ({ message: 'Unauthorized' }) }) })))
+  const pending = api.history()
+  auth.set('renewed-token', '0123456789ab')
+  release()
+  await expect(pending).rejects.toMatchObject({ status: 401 })
+  expect(auth.token).toBe('renewed-token')
+  expect(values.has('sqlpg_auth_notice')).toBe(false)
+})
+
+test('a statement timeout is explained in Thai and keeps the database message', async () => {
+  respond(408, { status: 'error', error: 'Query execution cancelled: 10s statement timeout exceeded' })
+  const e = await api.execute('SELECT pg_sleep(20)').catch((err) => err)
+  expect(e.status).toBe(408)
+  expect(e.message).toBe('Query execution cancelled: 10s statement timeout exceeded')
+  expect(displayError(e)).toContain('เกิน 10 วินาที')
+  expect(displayError(e)).toContain('Query execution cancelled: 10s statement timeout exceeded')
+})
+
+test('a fetch network failure becomes a Thai connection error with the original text', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
+  const e = await api.history().catch((err) => err)
+  expect(e.status).toBe(0)
+  expect(displayError(e)).toContain('เชื่อมต่อเซิร์ฟเวอร์ไม่ได้')
+  expect(displayError(e)).toContain('Failed to fetch')
+  expect(auth.token).toBe('fixture-token')
+})
+
+test('a generic 5xx is explained in Thai; client errors keep their own text', async () => {
+  respond(500, { error: 'Internal error' })
+  expect(displayError(await api.history().catch((err) => err))).toMatch(/^ระบบฝั่งเซิร์ฟเวอร์ขัดข้อง.*Internal error/)
+  respond(400, { error: 'Bad SQL' })
+  expect(displayError(await api.execute('x').catch((err) => err))).toBe('Bad SQL')
 })

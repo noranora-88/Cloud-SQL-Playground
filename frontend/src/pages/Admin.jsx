@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { api, auth } from '../lib/api.js'
+import { api, auth, displayError } from '../lib/api.js'
 
 const date = (value) => value ? new Date(Number(value) * 1000).toLocaleString('th-TH') : '—'
 const columns = {
@@ -37,7 +37,7 @@ export default function Admin() {
     } catch (e) {
       if (request !== sequence.current) return
       if (e.status === 403) { setDenied(true); setItems([]); setCursor(null) }
-      else setError(e.message)
+      else setError(displayError(e))
     } finally {
       if (request === sequence.current) setBusy(false)
     }
@@ -62,7 +62,7 @@ export default function Admin() {
       setLoaded(true); setEmail(''); setNotice(`สร้างบัญชี ${user.email} สำเร็จ`)
     } catch (e) {
       if (e.status === 403) { setDenied(true); setItems([]); setCursor(null); sequence.current++ }
-      else setCreateError(e.message)
+      else setCreateError(displayError(e))
     } finally {
       setPassword(''); setSaving(false); savingRef.current = false
     }

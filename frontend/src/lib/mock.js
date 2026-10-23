@@ -202,6 +202,7 @@ export async function mockRequest(method, rawPath, body, token) {
       return R(200, { status: 'DELETED', actions: ['schema_dropped', 'secret_deleted', 'dynamo_deleted'] })
     }
   }
+  if (path === '/datasets' && sessionStorage.getItem('sqlpg_mock_datasets_fail')) return R(503, { error: 'datasets unavailable' })
   if (path === '/datasets') return R(200, { status: 'success', datasets: DATASETS })
   if (path === '/api/query/history' || path === '/history') {
     const history = workspace.history.slice(0, Math.max(0, Math.min(30, Number(params.get('limit')) || 30)))

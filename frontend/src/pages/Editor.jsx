@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import MonacoEditor from '@monaco-editor/react'
 import monaco, { syncEditorTextStyles } from '../lib/monaco.js'
-import { api, auth, USE_MOCK } from '../lib/api.js'
+import { api, auth, USE_MOCK, displayError } from '../lib/api.js'
 import { expireMockSession } from '../lib/mock.js'
 import { downloadCsv } from '../lib/csv.js'
 import { downloadSql, downloadResultJson } from '../lib/exports.js'
@@ -44,7 +44,8 @@ export default function Editor() {
   const draftKey = `sqlpg_draft_${userId ?? 'unknown'}`
   const [session, setSession] = useState(null)
   const [datasets, setDatasets] = useState([])
-  const [datasetId, setDatasetId] = useState('school')
+  const [datasetsError, setDatasetsError] = useState('')
+  const [datasetId, setDatasetId] = useState('')
   const [meta, setMeta] = useState(null)
   const [sql, setSql] = useState(() => readDraft(draftKey) ?? DEFAULT_SQL)
   const recoveryKey = `${draftKey}_history_backup`
@@ -173,29 +174,41 @@ export default function Editor() {
       if (e.status === 404 && e.body?.error === 'No active playground found') {
         clearPlayground('Playground หมดอายุหรือถูกลบแล้ว สร้างใหม่เพื่อเริ่มใช้งาน')
       } else {
-        setError(e.message || 'ไม่สามารถติดต่อระบบได้ กรุณาลองอีกครั้ง')
+        setError(displayError(e) || 'ไม่สามารถติดต่อระบบได้ กรุณาลองอีกครั้ง')
         // A handler can fail with 400/500 after scheduled cleanup. Confirm status.
         if (e.status && e.status !== 401 && e.status !== 403) await refreshSession().catch(() => {})
       }
     } finally { setBusy(false) }
   }, [clearPlayground, refreshSession])
 
+  const applyDatasets = useCallback((d) => {
+    if (d.failed) { setDatasetsError(displayError(d.failed) || 'ไม่ทราบสาเหตุ'); return }
+    setDatasetsError('')
+    setDatasets(d.list)
+    setDatasetId((cur) => d.list.some((x) => x.dataset_id === cur) ? cur : (d.list.find((x) => x.dataset_id === 'school') ?? d.list[0])?.dataset_id ?? '')
+  }, [])
+  const retryDatasets = async () => {
+    setDatasetsError('')
+    applyDatasets(await api.datasets().then((r) => ({ list: r.datasets ?? [] }), (e) => ({ failed: e })))
+  }
+
   useEffect(() => {
     let cancelled = false
     const load = async () => {
       try {
+        // A failed datasets request must not discard a successful session response.
         const [s, d] = await Promise.all([
           api.getSession().catch((e) => { if (e.status === 404) return null; throw e }),
-          api.datasets(),
+          api.datasets().then((r) => ({ list: r.datasets ?? [] }), (e) => ({ failed: e })),
         ])
         if (cancelled) return
         setSession(s)
-        setDatasets(d.datasets ?? [])
+        applyDatasets(d)
         if (s) {
           const metadata = await api.metadata()
           if (!cancelled) setMeta(metadata)
         }
-      } catch (e) { if (!cancelled) setError(e.message) }
+      } catch (e) { if (!cancelled) setError(displayError(e)) }
       finally { if (!cancelled) setBusy(false) }
     }
     load()
@@ -205,11 +218,11 @@ export default function Editor() {
   // GET /session does not refresh idle activity. Never delete based on the clock.
   useEffect(() => {
     if (!session || busy) return
-    const id = setInterval(() => refreshSession().catch((e) => setError(e.message)), 15000)
+    const id = setInterval(() => refreshSession().catch((e) => setError(displayError(e))), 15000)
     return () => clearInterval(id)
   }, [Boolean(session), busy, refreshSession])
   useEffect(() => {
-    if (left === 0) refreshSession().catch((e) => setError(e.message))
+    if (left === 0) refreshSession().catch((e) => setError(displayError(e)))
   }, [left, refreshSession])
 
   const startSession = () => guard(async () => {
@@ -465,8 +478,12 @@ export default function Editor() {
         </div>}
         <h2>ชุดข้อมูลและตาราง</h2>
         <label className="small" htmlFor="dataset">เลือกชุดข้อมูล</label>
-        <select id="dataset" aria-describedby="dataset-selection-help dataset-current" value={datasetId} onChange={(e) => setDatasetId(e.target.value)}>
-          {(datasets.length ? datasets : [{ dataset_id: 'school', name: 'School' }]).map((d) => <option key={d.dataset_id} value={d.dataset_id}>{datasetName(d)}</option>)}
+        {datasetsError && <div className="error message" role="alert">
+          <p className="small" style={{ margin: 0 }}>โหลดรายการชุดข้อมูลไม่ได้ ({datasetsError})</p>
+          <button onClick={retryDatasets} disabled={busy}>ลองอีกครั้ง</button>
+        </div>}
+        <select id="dataset" aria-describedby="dataset-selection-help dataset-current" value={datasetId} disabled={!datasets.length} onChange={(e) => setDatasetId(e.target.value)}>
+          {datasets.map((d) => <option key={d.dataset_id} value={d.dataset_id}>{datasetName(d)}</option>)}
         </select>
         {datasetSummary(selectedDataset) && <p className="small muted dataset-summary">{datasetSummary(selectedDataset)}</p>}
         <p id="dataset-selection-help" className="small muted">เลือกเพื่อดูโจทย์และเตรียมนำเข้า ตารางที่มีอยู่ยังไม่เปลี่ยน</p>
@@ -474,8 +491,8 @@ export default function Editor() {
           ? `ตารางส่วนตัวครบชุด: ${presentDatasets.join(', ')}`
           : `ตารางส่วนตัวที่พบ: ${(meta.tables ?? []).filter((table) => table && !table.read_only).length} ตาราง`}</p>
         <div className="row">
-          <button aria-describedby="import-impact" onClick={() => loadDataset(false)} disabled={busy || !session}>นำเข้า</button>
-          <button aria-describedby="reset-impact" onClick={() => loadDataset(true)} disabled={busy || !session} className="danger">รีเซ็ต</button>
+          <button aria-describedby="import-impact" onClick={() => loadDataset(false)} disabled={busy || !session || !datasetId}>นำเข้า</button>
+          <button aria-describedby="reset-impact" onClick={() => loadDataset(true)} disabled={busy || !session || !datasetId} className="danger">รีเซ็ต</button>
         </div>
         <p className="small muted"><span id="import-impact">นำเข้า: แทนตารางและข้อมูลของชุดที่เลือก</span><br /><span id="reset-impact">รีเซ็ต: ลบตารางส่วนตัวทั้งหมด แล้วนำเข้าชุดที่เลือก</span></p>
         <details><summary>ผลของนำเข้าและรีเซ็ต</summary><p className="small muted">ตารางที่ถูกแทนหรือลบจะทำให้ view ที่อ้างตารางนั้นถูกลบด้วย</p></details>
