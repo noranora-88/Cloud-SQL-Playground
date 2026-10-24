@@ -15,8 +15,8 @@ export default function HowItWorks() {
           </span>
           <h1>วิธีการใช้งาน Cloud SQL Playground</h1>
           <p className="muted">
-            เรียนรู้ขั้นตอนการทดลอง SQL บน Cloud Infrastructure แบบแยกสิทธิ์ (Isolated RDS PostgreSQL Schema)
-            ใน 4 ขั้นตอนง่ายๆ ตั้งแต่การสร้าง Schema ส่วนตัวไปจนถึงการวิเคราะห์และแชร์ผลลัพธ์
+            เรียนรู้ขั้นตอนการทดลอง SQL บน Cloud Infrastructure แบบแยกสิทธิ์ (Isolated RDS PostgreSQL Database)
+            ใน 4 ขั้นตอนง่ายๆ ตั้งแต่การสร้าง Database ส่วนตัวไปจนถึงการวิเคราะห์และแชร์ผลลัพธ์
           </p>
           <div className="how-hero-actions">
             <button className="primary" onClick={() => navigate('/')}>
