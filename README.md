@@ -10,23 +10,35 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![AWS](https://img.shields.io/badge/AWS-Lambda%20%7C%20API%20Gateway-FF9900?logo=amazonaws&logoColor=white)
 ![React](https://img.shields.io/badge/React-19%20%2B%20Vite-61DAFB?logo=react&logoColor=black)
-![Status](https://img.shields.io/badge/Status-Code%20on%20main%20%C2%B7%20live%20checks%20pending-DAA520)
 
 </div>
 
-> **อัปเดต 23 ตุลาคม 2026 (607space รายงาน ทีมยังไม่ได้ตรวจกับ AWS เอง):** deploy Router และ Cleanup จาก commit `e30f6d1` แล้ว `setup_databases` ตอบ `still_open = []` ชุดตรวจ isolation 21 รายการบน RDS ผ่าน 19 อีก 2 รายการ (P11, P21) เป็นข้อมูลประกอบ มีชุดข้อมูล `school`, `shop`, `company` บน AWS Cleanup เป็น `ENABLED` `rate(5 minutes)` `DRY_RUN=false` `IDLE_MINUTES=30` และหน้าเว็บ deploy บน S3 ชี้ API Gateway จริง ส่วนหน้าเว็บตรวจด้วยการเรียก API โดยตรงและตรวจ bundle เท่านั้น ยังไม่เคยยืนยัน flow ในเบราว์เซอร์จริง RDS เป็น Single-AZ และถูกหยุดไว้หลังทดสอบ
->
-> **สถานะ 14 ตุลาคม 2026 (ข้อความเดิม ก่อนรอบ deploy 23 ต.ค. ดูอัปเดตข้างบน):** โค้ด backend, frontend, ชุดทดสอบ และสไลด์นำเสนออยู่บน `main` แล้ว unit test ฝั่ง backend 238 ข้อผ่านในเครื่อง (รัน 14 ต.ค.) ผลบน AWS เป็นผลที่ Person 1 รายงานเมื่อ 13 ต.ค.: ทดสอบ API ครบวงจรผ่าน 22 ขั้น, security แบบ live ผ่าน 15 ข้อ (อีก 2 ข้อยังไม่ได้รัน) และชุดตรวจ isolation บน RDS ผ่าน 17 ข้อ กับอีก 1 ข้อที่เป็นข้อมูลประกอบ Router ที่ deploy อยู่ยังไม่มีการแก้ของ PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) และยังไม่มีชุดข้อมูลสามชุดกับโจทย์ฝึกของ [PR #52](https://github.com/dewdew978/Cloud-AWS/pull/52) หน้าเว็บยังไม่เคย deploy และยังไม่เคยทดสอบกับ API จริง
+Cloud SQL Playground เป็นเว็บให้นักศึกษาฝึกเขียน SQL กับ PostgreSQL จริงโดยไม่ต้องติดตั้งอะไรเอง ผู้ใช้เข้าสู่ระบบ กดสร้างพื้นที่ทดลองของตัวเอง แล้วรัน SQL ในหน้าเว็บได้ทันที พื้นที่ของแต่ละคนเป็น database แยกกัน คนอื่นเข้าไม่ได้ และระบบลบพื้นที่ที่ไม่มีการใช้งานเกิน 30 นาทีให้อัตโนมัติ ทำเป็นงานวิชา Cloud Infrastructure บน AWS Academy Learner Lab โดยทีม 2 คน
 
-## โปรเจกต์นี้ทำอะไร
+## ผู้ใช้ทำอะไรได้
 
-- ผู้ใช้เข้าสู่ระบบแล้วได้ JWT จากนั้นกดสร้าง Playground ของตัวเอง ระบบสร้าง PostgreSQL database `stu_<user_id>` และ role ชื่อเดียวกันให้ ผู้ใช้ทำงานใน schema `workspace` ของ database นั้นและต่อ database ของคนอื่นไม่ได้ โดย `user_id` เป็นเลขฐานสิบหกตัวพิมพ์เล็ก 12 ตัวที่มาจาก JWT ที่ตรวจแล้ว
-- นำเข้าชุดข้อมูลตัวอย่างสามชุด (`school`, `shop`, `company` รวม 14 ตาราง) แล้วรัน SQL ผ่านหน้าเว็บที่ใช้ Monaco editor ดูประวัติ query, ER diagram และสร้างลิงก์แชร์ได้ หน้าเว็บมีโจทย์ฝึก SQL 30 ข้อพร้อมคำใบ้และเฉลย (ระบบไม่ตรวจคำตอบ) ยังอัปโหลด CSV ของตัวเองไม่ได้: API มีแค่ `POST /upload-url` ที่ออก presigned URL ยังไม่มีโค้ดที่นำไฟล์ที่อัปโหลดเข้าฐานข้อมูล และหน้าเว็บไม่มีปุ่มอัปโหลด
-- จำกัดผู้ใช้ที่ระดับฐานข้อมูล: role ละ 3 การเชื่อมต่อ, `statement_timeout` 10 วินาที, รับ SQL ครั้งละหนึ่งคำสั่ง และบล็อกคำสั่งอันตราย
-- เก็บรหัสผ่านฐานข้อมูลใน AWS Secrets Manager และสถานะ Playground ใน DynamoDB
-- Cleanup Lambda ที่ EventBridge เรียกทุก 5 นาที ลบ Playground ที่ไม่มีการใช้งานเกิน 30 นาที (607space รายงานเมื่อ 23 ต.ค. ว่า schedule เปิดอยู่ ทีมยังไม่ได้ตรวจเอง ดูตารางสถานะ)
+- เข้าสู่ระบบแล้วสร้าง Playground ของตัวเอง ระบบสร้าง database `stu_<user_id>` และ role ชื่อเดียวกัน ผู้ใช้ทำงานใน schema `workspace` โดย `user_id` เป็นเลขฐานสิบหกตัวพิมพ์เล็ก 12 ตัวที่มาจาก JWT ที่ตรวจแล้ว
+- นำเข้าชุดข้อมูลตัวอย่างสามชุด (`school`, `shop`, `company` รวม 14 ตาราง) แล้วรัน SQL ผ่าน Monaco editor ดูผลเป็นตาราง ดู ER diagram ดูประวัติ query และสร้างลิงก์แชร์ผลได้
+- ฝึกกับโจทย์ SQL 30 ข้อพร้อมคำใบ้และเฉลย (ระบบไม่ตรวจคำตอบให้)
+- ยังอัปโหลด CSV ของตัวเองไม่ได้ API มีแค่ `POST /upload-url` ที่ออก presigned URL และไม่มีโค้ดที่นำไฟล์เข้าฐานข้อมูล หน้าเว็บไม่มีปุ่มอัปโหลด
+- ถูกจำกัดที่ระดับฐานข้อมูล: role ละ 3 การเชื่อมต่อ, `statement_timeout` 10 วินาที, รับ SQL ครั้งละหนึ่งคำสั่ง และบล็อกคำสั่งอันตราย
+- ผู้ดูแล (บัญชี `admin`) ดูรายการผู้ใช้และ playground ได้ผ่านหน้า Admin Dashboard ([docs/admin-dashboard.md](docs/admin-dashboard.md))
 
-## ภาพรวมระบบ
+## เทคโนโลยีที่ใช้
+
+| ส่วน | ใช้อะไร | หน้าที่ |
+|---|---|---|
+| หน้าเว็บ | React 19, Vite, Monaco editor บน S3 แบบ static website | แสดง editor ตารางผล ER diagram และประวัติ ให้ผู้ใช้เปิดผ่านเบราว์เซอร์ |
+| API | API Gateway (HTTP API) และ Router Lambda (Python 3.12) | รับคำขอจากหน้าเว็บ แล้วส่งทุก route ไป Router ตัวเดียวที่เรียก handler ของ login, session, dataset, schema, query และ share |
+| ฐานข้อมูลผู้ใช้ | Amazon RDS for PostgreSQL 16 (`db.t3.micro`) เชื่อมด้วย `pg8000` | เก็บ database ของผู้ใช้แต่ละคน (`stu_<uid>`) ที่ผู้ใช้รัน SQL ใส่ได้ |
+| ยืนยันตัวตน | JWT (HS256), Lambda Authorizer, รหัสผ่านแฮชด้วย PBKDF2-HMAC-SHA256 | ตรวจ token ทุกคำขอที่ต้องล็อกอิน และดึง `user_id` จาก token เท่านั้น ไม่รับจาก client |
+| สถานะระบบ | DynamoDB `sqlpg-users`, `sqlpg-playgrounds` | เก็บบัญชีผู้ใช้ สถานะและ lease ของ playground ประวัติ query 30 รายการ และลิงก์แชร์ |
+| ความลับ | AWS Secrets Manager | เก็บ `jwt-secret`, รหัส master ของ RDS (`sqlpg/master-credentials`) และรหัสรายผู้ใช้ (`sqlpg/pg/<uid>`) |
+| ล้างทรัพยากร | EventBridge (ทุก 5 นาที) และ Cleanup Lambda | ลบ database, role, secret และ metadata ของ playground ที่ว่างเกิน 30 นาที |
+| เครือข่าย | VPC 10.0.0.0/16, private subnet 2 AZ, ไม่มี IGW และ NAT, VPC endpoint ของ S3, DynamoDB และ Secrets Manager | ให้ Lambda ใน VPC เข้าฐานข้อมูลและบริการ AWS ได้โดยไม่ออกอินเทอร์เน็ต (กำหนดใน `infra/vpc-core.yaml`) |
+| การเฝ้าดู | CloudWatch Logs, dashboard `sqlpg-person5-ops` และ alarm ของ Cleanup | ดู log และสถานะ Lambda (เทมเพลตอยู่ใน `infra/person5-ops.yaml`) |
+
+## สถาปัตยกรรมและเส้นทางของคำขอ
 
 ```mermaid
 flowchart LR
@@ -43,81 +55,181 @@ flowchart LR
     Cleanup --> Secrets
 ```
 
-API Gateway ส่งทุก route ไปที่ Router Lambda ตัวเดียว (`app.py`) ซึ่งเรียก handler ของ login, session, dataset, schema, query และ share ต่อ มีเพียง `GET /health`, `POST /auth/login` และการอ่านลิงก์แชร์ที่ไม่ต้องใช้ JWT รายละเอียดทุก route อยู่ใน [docs/api.md](docs/api.md)
+เส้นทางของคำสั่ง SQL หนึ่งคำสั่ง:
 
-## สถานะที่ยืนยันแล้ว
+1. ผู้ใช้กด Run หน้าเว็บส่ง `POST /api/query/execute` พร้อม JWT ไป API Gateway
+2. Authorizer ตรวจ token ถ้าผ่านจึงส่งต่อ ไม่ผ่านได้ 401 หรือ 403
+3. Router อ่าน `user_id` จาก token ไม่ใช่จากคำขอ ใช้ lease ของ playground ใน DynamoDB อ่านรหัส role จาก Secrets Manager
+4. Router ต่อ database `stu_<uid>` ด้วย role ของผู้ใช้เอง ตั้ง `statement_timeout` และ `search_path` ใหม่ทุก connection แล้วรัน SQL
+5. ผลลัพธ์และบันทึกประวัติ query กลับไปที่หน้าเว็บ
 
-ตารางนี้แยกสิ่งที่รันเองในเครื่อง สิ่งที่มีผู้รายงานจาก AWS และสิ่งที่ยังไม่ได้รัน
+API Gateway ส่งทุก route ไป Router (`app.py`) มีเพียง `GET /health`, `POST /auth/login` และการอ่านลิงก์แชร์ที่ไม่ต้องใช้ JWT รายละเอียดทุก route อยู่ใน [docs/api.md](docs/api.md)
 
-| ส่วน | หลักฐานปัจจุบัน | สิ่งที่ยังไม่ได้ยืนยัน |
-|---|---|---|
-| Unit test ฝั่ง backend | 238 ข้อผ่าน (รัน 14 ต.ค. 2026 ด้วยคำสั่งใน [รันชุดทดสอบ](#รันชุดทดสอบ)) | ใช้ mock ของ AWS และฐานข้อมูล ไม่ได้แตะบริการจริง |
-| ชุดข้อมูลและโจทย์ | 3 ชุด 14 ตาราง 3,685 แถว โจทย์ 30 ข้อ การนำเข้าและเฉลยทุกข้อรันผ่านบน PostgreSQL 16 ในเครื่องด้วย `database/check_datasets.py` (57 รายการผ่าน รัน 14 ต.ค. 2026 ดู [database/README.md](database/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่าบน AWS มี `school`, `shop`, `company` แล้ว (ทีมยังไม่ได้ตรวจเอง) ยังไม่ได้วัดเวลานำเข้าบน RDS ผ่าน Router Lambda |
-| ฐานข้อมูลและการแยกผู้ใช้ | เปลี่ยนเป็น database ต่อผู้ใช้ (22 ต.ค.) เพื่อปิดการเห็นชื่อตารางและ definition ของคนอื่นผ่าน catalog ชุดตรวจ isolation 21 รายการรันซ้ำได้ ผ่าน 19 รายการ ส่วน P11 และ P21 เป็นข้อมูลประกอบบน PostgreSQL 16 ในเครื่องด้วย master ที่ไม่ใช่ superuser ([database/README.md](database/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่ารัน `lambdas.provisioning.setup_databases` (`still_open = []`) และรัน probe ซ้ำบน RDS หลัง deploy `e30f6d1` ผ่าน 19 รายการ อีก 2 เป็น INFO ทีมยังไม่ได้ตรวจเอง |
-| Login และ Authorizer | Security cases 8/8 จากการเรียก Lambda โดยตรง ([docs/security-test-results.md](docs/security-test-results.md)) | [`tests/run_live_security.py`](docs/live-security.md) ผ่าน API Gateway: Person 1 รายงานว่าผ่าน 15 ข้อ ไม่ผ่าน 0 ข้อ ([ผล 13 ต.ค.](https://github.com/dewdew978/Cloud-AWS/pull/38#issuecomment-6141428583)) ยังไม่ได้รัน 2 ข้อ: SEC-03 (token หมดอายุ) และ DM-06 กับข้อใหม่ Q-04 |
-| API ครบวงจรบน AWS | Person 1 รายงานว่า `tests/run_live_e2e.py` ผ่าน 22 ขั้น รอบล่าสุด 13 ต.ค. หลัง redeploy Router ([docs/e2e-live-test-results.md](docs/e2e-live-test-results.md)) | ทีมยังไม่ได้รันซ้ำเอง และเป็นผลก่อนการแก้ใน PR #45, PR #46 และ [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) (607space รายงานว่าเรียก API โดยตรงซ้ำหลัง deploy เมื่อ 23 ต.ค. ดูอัปเดตด้านบน) |
-| การจำกัด SQL ของผู้ใช้ | [PR #36](https://github.com/dewdew978/Cloud-AWS/pull/36) จำกัดครั้งละหนึ่งคำสั่งและตั้ง timeout ใหม่ทุก connection Person 1 รายงานว่ากรณี live Q-01 ถึง Q-03 ผ่านบน Router ที่ deploy 13 ต.ค. [PR #48](https://github.com/dewdew978/Cloud-AWS/pull/48) ปิดช่องที่โค้ดของผู้ใช้ปิด timeout ระหว่างวางแผนคำสั่ง และทดสอบกับ PostgreSQL 16 ในเครื่องแล้ว | 607space รายงานเมื่อ 23 ต.ค. ว่า deploy Router รุ่นใหม่แล้ว และทดสอบ timeout ได้ HTTP 408 / SQLSTATE 57014 ทีมยังไม่ได้รันซ้ำเอง |
-| Auto-cleanup | โค้ด, เทมเพลต CloudFormation และ unit test อยู่บน `main` ([docs/person5-ops-runbook.md](docs/person5-ops-runbook.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่า rule `sqlpg-cleanup-every-5min` เป็น `ENABLED` `rate(5 minutes)` และ `DRY_RUN=false` `IDLE_MINUTES=30` ทั้ง Router และ Cleanup ทีมยังไม่ได้ตรวจเอง ผลลบตาม schedule เมื่อ 22 ต.ค. อยู่ใน [INFRA_INTEGRATION_REPORT.md](INFRA_INTEGRATION_REPORT.md) หัวข้อ 10 (รายงานก่อนหน้า 13 ต.ค. ว่า `DISABLED` และ `DRY_RUN=true` เป็นค่าเดิมที่ถูกแทนที่แล้ว) ยังไม่ได้ทดสอบการหมดอายุตามเวลาผ่านเบราว์เซอร์ด้วยผู้ใช้จริง |
-| Frontend | ทำงานกับ mock ในเครื่อง มี unit test และ browser test ([frontend/README.md](frontend/README.md)) | 607space รายงานเมื่อ 23 ต.ค. ว่า deploy บน S3 (`sqlpg-web-2026`) และชี้ API Gateway จริงแล้ว (ทีมยังไม่ได้ตรวจเอง) ตรวจด้วยการเรียก API โดยตรงและตรวจ bundle ยังไม่ได้ยืนยัน flow ในเบราว์เซอร์จริง |
-| ต้นทุน | ประมาณการรายเดือนสำหรับ 50 และ 100 คน ([docs/person5-event-driven-cost.md](docs/person5-event-driven-cost.md)) | เป็นประมาณการ ไม่ใช่ใบแจ้งหนี้ |
+## ข้อจำกัดที่รู้และสถานะ
 
-การทดสอบบน AWS ทำได้เฉพาะช่วงที่ Learner Lab เปิด หลักฐานการรวมระบบรอบแรกอยู่ใน [INFRA_INTEGRATION_REPORT.md](INFRA_INTEGRATION_REPORT.md)
+- ไม่มี quota ดิสก์ต่อผู้ใช้ และทุกคนใช้ RDS ตัวเดียว ยังไม่ได้วัดเพดานของ RDS เมื่อมีหลายผู้ใช้พร้อมกัน
+- ลิงก์แชร์ใช้ id สั้นและไม่หมดอายุ
+- หน้าเว็บให้บริการผ่าน HTTP ไม่มี CloudFront (Learner Lab ปฏิเสธ)
+- SQL guard เป็น denylist ด่านจริงคือสิทธิ์ของ role
+- ตัวเลขผลทดสอบและค่าที่ deploy บน AWS ส่วนใหญ่เป็นรายงานของสมาชิกทีมที่ทีมยังไม่ได้ตรวจเอง แยกไว้ใน [docs/project-status.md](docs/project-status.md)
 
-## เริ่มทดลองในเครื่อง
+## Tutorials
 
-### ฐานข้อมูล
+### 1. รันในเครื่อง (ฐานข้อมูล และ frontend แบบ mock)
 
-ต้องมี Docker และ Docker Compose จากนั้นรันที่ root ของ repository:
+ส่วนฐานข้อมูลต้องมี Docker และ Docker Compose รันที่ root ของ repository:
 
-```powershell
+```bash
+git clone https://github.com/Synthesizzz/Cloud-SQL-Playground.git
+cd Cloud-SQL-Playground
 docker compose up -d
 docker compose ps
 ```
 
-Compose เปิด PostgreSQL 16 ที่ `127.0.0.1:5432` พร้อมฐานข้อมูล `playground` วิธีเตรียม template database, สร้างผู้ใช้ทดสอบ และตรวจ isolation อยู่ใน [คู่มือฐานข้อมูล](database/README.md) รหัส `localdev` และ `localpass` ในไฟล์ตัวอย่างใช้เฉพาะเครื่องพัฒนา
+Compose เปิด PostgreSQL 16 ที่ `127.0.0.1:5432` พร้อมฐานข้อมูล `playground` (รหัส `localdev` ใช้เฉพาะเครื่องพัฒนา) `docker compose ps` ควรแสดง service `postgres` เป็น `healthy` เมื่อพร้อม การเตรียม template database, การสร้างผู้ใช้ทดสอบในเครื่อง และการตรวจ isolation อยู่ในหัวข้อ "ใช้บนเครื่องตัวเอง" ของ [database/README.md](database/README.md) (ต้องสร้าง master ที่ไม่ใช่ superuser ตามนั้น) ไม่ได้ลองรันครบทุกขั้นเพื่อเขียน README นี้
 
-### Frontend
+ส่วนหน้าเว็บต้องใช้ Node.js 22.12 ขึ้นไป หน้าเว็บใช้ mock โดยปริยาย จึงลองได้โดยไม่ต้องมี AWS และไม่ต้องมีฐานข้อมูล:
 
-ต้องใช้ Node.js 22.12 หรือใหม่กว่า หน้าเว็บใช้ mock โดยปริยาย จึงลองได้โดยไม่ต้องมี AWS:
-
-```powershell
+```bash
 cd frontend
 npm ci
 npm run dev
 ```
 
-บัญชี mock และวิธีต่อ API จริงอยู่ใน [frontend/README.md](frontend/README.md)
+เปิด URL ที่ Vite แสดงในเทอร์มินัล ล็อกอินด้วยบัญชี mock `student1@test.com` หรือ `student2@test.com` รหัส `Demo#2026` แถบด้านบนของหน้าเว็บบอกโหมดที่ใช้อยู่ (mock หรือ API จริง) รายละเอียดอยู่ใน [frontend/README.md](frontend/README.md)
 
-## รันชุดทดสอบ
+### 2. รัน test
 
-```powershell
+Backend (ต้องระบุชื่อ module เพราะ `tests/` ไม่ใช่ package จึงใช้ `unittest discover` ไม่ได้ ชุดนี้ใช้ mock ของ AWS และฐานข้อมูล ไม่แตะบริการจริง):
+
+```bash
 pip install -r requirements.txt
 python -m unittest tests.test_auth_utils tests.test_authorizer tests.test_cleanup tests.test_dataset_catalog tests.test_dataset_exercises tests.test_dataset_files tests.test_dataset_handler tests.test_dataset_importer tests.test_db tests.test_isolation_probe tests.test_login tests.test_person5_cost tests.test_provisioning_lab tests.test_query_handler tests.test_run_live_e2e tests.test_run_live_security tests.test_seed_users tests.test_session tests.test_setup_databases tests.test_setup_new_account lambdas.dataset.test_importer
 ```
 
-ต้องระบุชื่อ module เพราะ `tests/` ไม่ใช่ package จึงใช้ `unittest discover` ไม่ได้ ส่วน frontend ใช้ `npm test` และ `npm run test:browser` ในโฟลเดอร์ `frontend/`
+ผลที่ควรเห็นคือบรรทัดสุดท้ายเป็น `OK` Frontend:
 
-ชุดทดสอบที่ยิง API จริงรันได้เฉพาะตอน Learner Lab เปิด และต้องใช้บัญชีเดโมที่แยกไว้:
+```bash
+cd frontend
+npm test
+npx playwright install chromium
+npm run test:browser
+```
 
-| สคริปต์ | ตรวจอะไร | คู่มือ |
-|---|---|---|
-| `tests/run_live_e2e.py` | เส้นทางใช้งานหลักผ่าน API Gateway | [docs/live-e2e.md](docs/live-e2e.md) |
-| `tests/run_live_security.py` | กรณีความปลอดภัยและการแยกผู้ใช้ผ่าน HTTP | [docs/live-security.md](docs/live-security.md) |
-| `lambdas/provisioning/isolation_probe.py` | สิทธิ์ของ role สองผู้ใช้ในฐานข้อมูล | [database/README.md](database/README.md) |
+Browser test บังคับใช้ mock และบล็อก request ที่ออกนอก localhost บน Windows เลือก Edge ได้ด้วย `$env:PW_BROWSER_CHANNEL='msedge'` ก่อน `npm run test:browser` ชุดตรวจชุดข้อมูล 57 รายการ (`database/check_datasets.py`) และ isolation probe ต้องมี PostgreSQL ในเครื่อง ดูคำสั่งใน [database/README.md](database/README.md)
 
-## การเตรียมข้อมูลผู้ใช้จำลอง (Seeding Demo Users)
+### 3. Seed ผู้ใช้เดโม
 
-ระบบใช้บัญชีเดโมที่สร้างไว้ล่วงหน้า ยังไม่มีการสมัครสมาชิกเอง สร้างบัญชีเข้า DynamoDB `sqlpg-users` ได้ผ่าน CLI:
+ระบบยังไม่มีการสมัครสมาชิก ใช้บัญชีเดโมที่สร้างไว้ล่วงหน้าใน DynamoDB `sqlpg-users` ต้องมี AWS credentials ของบัญชีเป้าหมายและตาราง `sqlpg-users` ต้องมีอยู่แล้ว:
 
-```powershell
-# กำหนด Region และรหัสผ่านเดโมผ่าน Environment Variable (ค่าเริ่มต้นคือ Demo#2026)
-$env:AWS_REGION="us-east-1"
-$env:DEMO_DEFAULT_PASSWORD="Demo#2026"
+```bash
+export AWS_REGION=us-east-1
+export DEMO_DEFAULT_PASSWORD='<รหัสเดโมที่ต้องการ>'   # ถ้าไม่ตั้ง ใช้ค่าเริ่มต้นใน lambdas/login/seed_users.py
 python seed_users.py
 ```
-*(หมายเหตุ: ต้องมี AWS credentials ของบัญชีหลัก `540712150684` ในการรันคำสั่งนี้)*
 
-การติดตั้งระบบทั้งชุดบนบัญชี AWS ใหม่ใช้ `scripts/setup_new_account.py` ตาม [docs/account-migration-guide.md](docs/account-migration-guide.md)
+สคริปต์สร้างผู้ใช้ 4 คน (`student1@test.com`, `student2@test.com`, `student3@test.com` และ `admin@test.com`) พิมพ์ `seeded <email>` ต่อคนที่สร้างใหม่ และ `kept existing <email>` ถ้ามีอยู่แล้ว (ไม่ทับของเดิม) แต่ละคนได้ `user_id` ใหม่ทุกครั้งที่สร้าง ใน PowerShell ใช้ `$env:AWS_REGION="us-east-1"` แทน `export` สคริปต์ `scripts/setup_new_account.py` ทำขั้นตอนนี้ให้เองในการ deploy
+
+### 4. Deploy ขึ้น AWS Learner Lab
+
+รายละเอียดเพิ่มอยู่ใน [docs/account-migration-guide.md](docs/account-migration-guide.md) สคริปต์ทำเฉพาะขั้นที่ 1 และ 2 ส่วนขั้นที่ 3 ถึง 6 ต้องทำเอง ข้อความ `PROVISIONING COMPLETE` ที่สคริปต์พิมพ์หมายถึงสร้างทรัพยากรครบ ไม่ใช่ใช้งานได้ทันที
+
+ข้อกำหนดล่วงหน้า:
+
+- AWS Academy Learner Lab ที่เปิดอยู่ region `us-east-1` ใช้ role `LabRole` ที่มีอยู่แล้ว (สคริปต์ไม่สร้าง IAM role)
+- Python 3.12 (3.11 ขึ้นไป), AWS CLI v2, Git และ Node.js 22.12 ขึ้นไป (สำหรับ build หน้าเว็บ)
+- credentials ชั่วคราวของ Lab ใส่ใน `~/.aws/credentials` ตรวจด้วย `aws sts get-caller-identity` ห้ามส่งลงแชตหรือ Git และต้องใส่ใหม่ทุกครั้งที่เปิด Lab
+
+ขั้นตอน:
+
+1. รันสคริปต์ที่ root ของ repository:
+
+   ```bash
+   pip install -r requirements.txt
+   python scripts/setup_new_account.py --region us-east-1
+   ```
+
+   ตัวเลือก: `--skip-rds-wait` สร้าง RDS แบบไม่รอ สคริปต์หยุดก่อน deploy Lambda ที่ต้องใช้ฐานข้อมูล ให้รันซ้ำโดยไม่ใส่ flag เมื่อ RDS พร้อม (รหัสผ่านที่เก็บไว้ถูกใช้ต่อ) ส่วน `--reset-master-password` ใช้เฉพาะ instance `sqlpg-postgres` เดิมที่ secret ไม่มีรหัสผ่าน
+
+2. สิ่งที่สคริปต์สร้าง (ตรวจจาก `scripts/setup_new_account.py` ที่ commit `5b56972`): stack CloudFormation `sql-playground-vpc` จาก `infra/vpc-core.yaml`, secret `jwt-secret`, ตาราง DynamoDB `sqlpg-users`, `sqlpg-playgrounds`, `sqlpg-shares`, `sqlpg-query-history` พร้อม seed บัญชีเดโม (สองตารางหลังไม่มีโค้ดไหนใช้ ดู [database/README.md](database/README.md)), bucket `sqlpg-data-2026-<account_id>` พร้อมอัปโหลด CSV สามชุด, RDS `sqlpg-postgres` (PostgreSQL 16.9, `db.t3.micro`, 20 GB gp2, ไม่เปิดสาธารณะ, Single-AZ), Lambda `test-infra-lambda` (Router, handler `app.lambda_handler`, 15 วินาที, 128 MB) และ `sqlpg-cleanup` (handler `lambdas.cleanup.app.handler`, 120 วินาที, 256 MB), API Gateway `sqlpg-http-api` พร้อม authorizer และ route ตาม `docs/api.md`, EventBridge rule `sqlpg-cleanup-every-5min` สถานะ `DISABLED` สคริปต์พิมพ์ API Gateway base URL ตอนจบ
+
+3. สร้าง template database `stu_template` (สคริปต์ไม่ทำ) ถ้าไม่ทำ playground จะไม่มีชุดตัวอย่าง `sample_*` และ database อื่นของ master ยังเปิดให้ผู้ใช้ต่อได้ ต้อง invoke `lambdas.provisioning.setup_databases.lambda_handler` ในรูปแบบเดียวกับ Router (อยู่ใน VPC เดียวกัน timeout อย่างน้อย 60 วินาที) ด้วย payload `{"confirm": "SETUP_DATABASES"}` (เพิ่ม `"rebuild": true` ถ้าชุดข้อมูลเปลี่ยน) แล้วตรวจว่าผลลัพธ์ `still_open` เป็น `[]` ตรวจไม่ได้จากไฟล์ว่าทีมสร้าง Lambda ตัวนี้อย่างไร เพราะสคริปต์ไม่สร้างให้ ดู `database/README.md` และ docstring ของ `lambdas/provisioning/setup_databases.py`
+
+4. Build และขึ้นหน้าเว็บ (สคริปต์ไม่ทำ):
+
+   ```bash
+   cd frontend
+   npm ci
+   # ใน .env ตั้ง VITE_API_BASE เป็น API Gateway base URL และ VITE_USE_MOCK=false
+   npm run build
+   ```
+
+   แล้วอัปโหลดผลลัพธ์ขึ้น S3 ที่เปิด static website hosting สคริปต์ไม่สร้าง bucket ของหน้าเว็บ ตรวจไม่ได้จากไฟล์ว่าทีมตั้ง website hosting และ bucket policy อย่างไร
+
+5. เปิด Cleanup (สคริปต์สร้างไว้ปิด): เปิด rule `sqlpg-cleanup-every-5min` ตั้ง `DRY_RUN=false` ทั้ง Router และ Cleanup และตั้ง `IDLE_MINUTES` ให้ตรงกัน ขั้นตอนตรวจก่อนเปิดจริงอยู่ใน [docs/person5-ops-runbook.md](docs/person5-ops-runbook.md)
+
+6. Multi-AZ (สคริปต์ไม่ทำ): สคริปต์สร้าง RDS แบบ Single-AZ ระบบที่นำเสนอเป็น Multi-AZ ตามรายงานของสมาชิกทีม แต่ใน repository ไม่มีคำสั่งหรือขั้นตอนที่ใช้เปลี่ยน จึงตรวจไม่ได้ว่าทำอย่างไร ทำแล้วต้นทุนสูงขึ้น (ดู [docs/project-status.md](docs/project-status.md))
+
+ถ้าต้องการ timeout ของ Router ที่ deploy จริง (60 วินาที) ต้องปรับเอง สคริปต์ตั้ง 15 วินาที และ API Gateway ตัดที่ 30 วินาทีอยู่ดี
+
+### 5. ตรวจหลัง deploy
+
+ตั้ง `<api-url>` เป็น base URL ที่สคริปต์พิมพ์ บัญชีและรหัสผ่านทดสอบตั้งเป็น environment variable ใน shell เท่านั้น ห้ามเขียนลงไฟล์
+
+1. ตรวจว่า API ตอบ:
+
+   ```bash
+   curl <api-url>/health
+   ```
+
+   ควรได้ HTTP 200 และ body `{"status": "ok"}` (ตรวจจาก `app.py`) route นี้ไม่แตะฐานข้อมูล จึงตอบได้แม้ RDS หยุดอยู่
+
+2. ตรวจเส้นทางหลักครบวงจร (ต้องตั้ง `E2E_EMAIL` และ `E2E_PASSWORD` ของบัญชีเดโมที่แยกไว้และยังไม่มี playground):
+
+   ```bash
+   python tests/run_live_e2e.py --base-url <api-url> --run
+   ```
+
+3. ตรวจความปลอดภัยผ่าน HTTP (ต้องตั้ง `SEC_EMAIL_A`, `SEC_PASSWORD_A`, `SEC_EMAIL_B`, `SEC_PASSWORD_B` ของบัญชีว่างสองบัญชี):
+
+   ```bash
+   python tests/run_live_security.py --base-url <api-url> --run
+   ```
+
+   สคริปต์ทั้งสองพิมพ์สถานะ HTTP ของแต่ละขั้น ไม่พิมพ์รหัสผ่านหรือ token เงื่อนไขและข้อควรระวังอยู่ใน [docs/live-e2e.md](docs/live-e2e.md) และ [docs/live-security.md](docs/live-security.md) ในรายงานของ security `BLOCKED` ไม่ใช่การผ่าน
+
+4. ตรวจ isolation 21 ข้อบน RDS: รันจากใน VPC เป็น Lambda direct invoke ด้วย handler `lambdas.provisioning.isolation_probe.lambda_handler` ดูรูปแบบ payload และวิธีอ่านผลใน [database/README.md](database/README.md) ในเครื่องใช้ `python -m lambdas.provisioning.isolation_probe --run`
+
+### 6. ดูแลระบบ
+
+หยุดและเปิด RDS เพื่อประหยัดงบ (งบ Learner Lab มีจำกัด):
+
+```bash
+aws rds stop-db-instance --db-instance-identifier sqlpg-postgres
+aws rds start-db-instance --db-instance-identifier sqlpg-postgres
+```
+
+ตอนหยุด ทุก endpoint ที่แตะฐานข้อมูลใช้ไม่ได้ ต้องเปิดและรอให้สถานะ RDS เป็น `available` ก่อนทดสอบหรือนำเสนอ ส่วน `GET /health` ยังตอบได้ตามปกติ
+
+ค่า environment ที่สคริปต์ตั้งให้ Lambda (ดูรายละเอียดฝั่งฐานข้อมูลใน "Environment variables บน AWS" ของ [database/README.md](database/README.md)):
+
+| ตัวแปร | Router | Cleanup | ความหมาย |
+|---|---|---|---|
+| `DB_HOST` | มี | มี | endpoint ของ RDS |
+| `DB_PORT` | `5432` | ไม่ตั้ง | พอร์ตของ PostgreSQL |
+| `DB_NAME` | `playground` | `playground` | database ของ master ที่ใช้สร้างและลบ role/database |
+| `DB_SECRET_NAME` | `sqlpg/master-credentials` | เหมือนกัน | secret ของ master |
+| `JWT_SECRET_NAME` | `jwt-secret` | ไม่ตั้ง | secret สำหรับเซ็นและตรวจ JWT |
+| `USERS_TABLE` | `sqlpg-users` | ไม่ตั้ง | ตารางผู้ใช้ |
+| `PLAYGROUNDS_TABLE` | `sqlpg-playgrounds` | เหมือนกัน | ตารางสถานะ playground |
+| `DATA_BUCKET` | bucket ข้อมูล | ไม่ตั้ง | S3 ที่เก็บชุดข้อมูลตัวอย่าง |
+| `IDLE_MINUTES` | `30` | `30` | เวลาว่างก่อนถูกลบ ต้องตั้งให้ตรงกัน |
+| `DRY_RUN` | ไม่ตั้งในสคริปต์ | `true` | `true` คือตรวจรายชื่ออย่างเดียว ไม่ลบจริง |
+| `DB_SSL_CA_FILE` | ไม่ตั้ง | ไม่ตั้ง | ถ้าตั้งเป็น `lambdas/shared/rds-us-east-1-bundle.pem` ระบบจะตรวจใบรับรองของ RDS |
+
+เปิดหรือปิด Cleanup: เปลี่ยนสถานะของ EventBridge rule `sqlpg-cleanup-every-5min` ใน Console หรือด้วย AWS CLI (คำสั่ง `aws events enable-rule` และ `disable-rule` ไม่ได้อยู่ใน repository จึงตรวจกับไฟล์ไม่ได้) และดู log ของ Lambda ใน CloudWatch Logs ที่ `/aws/lambda/<ชื่อ function>` ขั้นตอนทดสอบ Cleanup ทีละขั้นและวิธีเก็บหลักฐานอยู่ใน [docs/person5-ops-runbook.md](docs/person5-ops-runbook.md)
+
+ข้อมูลที่ไม่ถูกย้ายไปบัญชีใหม่: database ของผู้ใช้, ประวัติ query, ลิงก์แชร์ และผู้ใช้ที่ admin สร้างเพิ่ม seed ผู้ใช้เดโมใช้รหัสผ่านตั้งต้นร่วมกัน เหมาะกับเดโมเท่านั้น
 
 ## โครงสร้าง repository
 
@@ -128,7 +240,7 @@ python seed_users.py
 | [`lambdas/login/`](lambdas/login/) | Login handler (`app.py`) และสคริปต์ seed ข้อมูลผู้ใช้ |
 | [`lambdas/authorizer/`](lambdas/authorizer/) | JWT Authorizer ตรวจสอบ Token |
 | [`lambdas/session/`](lambdas/session/) | สร้าง ดูสถานะ และลบ Playground รวมถึง presigned URL สำหรับอัปโหลด |
-| [`lambdas/provisioning/`](lambdas/provisioning/) | `setup_databases.py` เตรียม template database ครั้งแรกต่อ server, `isolation_probe.py` ชุดตรวจ isolation และ `app.py` ทางทดสอบผ่าน Lambda lab (`lab/provisioning_lab.py`) ทางที่แอปใช้จริงคือ `POST /session` → `db.create_playground` |
+| [`lambdas/provisioning/`](lambdas/provisioning/) | `setup_databases.py` เตรียม template database ครั้งแรกต่อ server, `isolation_probe.py` ชุดตรวจ isolation และ `app.py` ทางทดสอบผ่าน Lambda lab ทางที่แอปใช้จริงคือ `POST /session` → `db.create_playground` |
 | [`lambdas/dataset/`](lambdas/dataset/) | Dataset Catalog และ CSV Ingestion |
 | [`lambdas/schema/`](lambdas/schema/) | ข้อมูลตาราง คอลัมน์ และ key สำหรับ ER diagram |
 | [`lambdas/query/`](lambdas/query/) | SQL Query Execution และ DynamoDB Query History |
@@ -141,7 +253,7 @@ python seed_users.py
 | [`infra/`](infra/) | เทมเพลต AWS, สคริปต์แพ็ก Lambda, เก็บ CloudWatch และคำนวณต้นทุน |
 | [`scripts/`](scripts/) | สคริปต์ติดตั้งระบบบนบัญชี AWS ใหม่ |
 | [`tests/`](tests/) | Unit test และสคริปต์ทดสอบ API จริง |
-| [`docs/`](docs/) | สัญญา API, ผลทดสอบ Security, คู่มือทดสอบ live, ต้นทุน และบันทึกปัญหา |
-| [`presentation/`](presentation/) | สไลด์นำเสนอ 14 หน้า ([HTML](presentation/cloud-sql-playground.html), [PDF](presentation/cloud-sql-playground.pdf)) และ[สคริปต์ผู้พูด](presentation/presentation-script.md) |
+| [`docs/`](docs/) | สัญญา API, รายงานสถานะ ผลทดสอบ Security, คู่มือทดสอบ live, ต้นทุน และบันทึกปัญหา |
+| [`presentation/`](presentation/) | สไลด์นำเสนอ ([HTML](presentation/cloud-sql-playground.html), [PDF](presentation/cloud-sql-playground.pdf)) และ[สคริปต์ผู้พูด](presentation/presentation-script.md) |
 
 ภาพเคลื่อนไหวด้านบนเป็น SVG ใน [`assets/hero.svg`](assets/hero.svg) และหยุดเคลื่อนไหวเมื่อผู้ใช้ตั้งค่า reduced motion
