@@ -40,30 +40,27 @@ Cloud SQL Playground เป็นเว็บให้นักศึกษา�
 
 ## สถาปัตยกรรมและเส้นทางของคำขอ
 
-```mermaid
-flowchart LR
-    Client["Browser: React + Monaco"] --> Gateway["API Gateway (HTTP API)"]
-    Gateway --> Auth["Lambda Authorizer: JWT HS256"]
-    Gateway --> Router["Router Lambda ใน VPC"]
-    Router --> DB[(RDS PostgreSQL 16)]
-    Router --> State[DynamoDB]
-    Router --> Secrets[Secrets Manager]
-    Router --> S3[(S3 datasets)]
-    Schedule["EventBridge ทุก 5 นาที"] --> Cleanup[Cleanup Lambda]
-    Cleanup --> DB
-    Cleanup --> State
-    Cleanup --> Secrets
-```
+![สถาปัตยกรรม: เบราว์เซอร์เรียก API Gateway ซึ่งส่งทุก route ให้ Router Lambda ตัวเดียวใน VPC Router ใช้ RDS PostgreSQL, DynamoDB, Secrets Manager และ S3 ส่วน Cleanup Lambda ถูก EventBridge เรียกทุก 5 นาที](docs/images/architecture.png)
 
-เส้นทางของคำสั่ง SQL หนึ่งคำสั่ง:
+ลำดับของลูกศรในภาพ:
 
-1. ผู้ใช้กด Run หน้าเว็บส่ง `POST /api/query/execute` พร้อม JWT ไป API Gateway
-2. Authorizer ตรวจ token ถ้าผ่านจึงส่งต่อ ไม่ผ่านได้ 401 หรือ 403
-3. Router อ่าน `user_id` จาก token ไม่ใช่จากคำขอ ใช้ lease ของ playground ใน DynamoDB อ่านรหัส role จาก Secrets Manager
-4. Router ต่อ database `stu_<uid>` ด้วย role ของผู้ใช้เอง ตั้ง `statement_timeout` และ `search_path` ใหม่ทุก connection แล้วรัน SQL
-5. ผลลัพธ์และบันทึกประวัติ query กลับไปที่หน้าเว็บ
+1. เบราว์เซอร์เรียก API Gateway (HTTP API) ทุก route ที่ต้องล็อกอินต้องผ่านการตรวจ JWT ก่อน
+2. API Gateway ส่งทุก route ไป Router Lambda ตัวเดียว (`test-infra-lambda`) ซึ่งรวม handler ของ login, admin, session, dataset, schema, query, share และ Authorizer ไว้ในโมดูลเดียว
+3. Router ใช้ RDS PostgreSQL เป็นที่เก็บข้อมูลของผู้ใช้ (หนึ่งคนหนึ่ง database) ใช้ DynamoDB เก็บสถานะ playground ใช้ Secrets Manager เก็บรหัสผ่าน และอ่านชุดข้อมูลจาก S3
+4. EventBridge เรียก Cleanup Lambda ทุก 5 นาที เพื่อลบ playground ที่ว่างเกิน 30 นาที (database, secret และ record)
 
-API Gateway ส่งทุก route ไป Router (`app.py`) มีเพียง `GET /health`, `POST /auth/login` และการอ่านลิงก์แชร์ที่ไม่ต้องใช้ JWT รายละเอียดทุก route อยู่ใน [docs/api.md](docs/api.md)
+จุดที่ของที่ deploy จริงต่างจากสคริปต์และ IaC (ตามรายงานของ 607space ที่ทีมยังไม่ได้ตรวจเอง): `infra/vpc-core.yaml` กำหนด private subnet 2 AZ แต่ที่ deploy จริงอยู่ AZ เดียว (รวมถึง endpoint ของ Secrets Manager), RDS เป็น Multi-AZ ทั้งที่สคริปต์สร้างเป็น Single-AZ, Router timeout 60 วินาทีทั้งที่สคริปต์ตั้ง 15 วินาที (API Gateway ตัดที่ 30 วินาที) และ EventBridge rule เปิดอยู่ทั้งที่สคริปต์สร้างเป็น `DISABLED`
+
+เส้นทางของคำสั่ง SQL หนึ่งคำสั่ง (`POST /api/query/execute`):
+
+![เส้นทางคำขอ 7 ขั้น: เบราว์เซอร์ส่ง SQL พร้อม JWT, API Gateway ตรวจ JWT, Router จอง lease, ตรวจคำสั่งต้องห้าม, ต่อ database ของผู้ใช้, รันและจำกัดผลลัพธ์, บันทึกประวัติและคืน lease พร้อมรหัสข้อผิดพลาดที่พบบ่อย](docs/images/request-flow.png)
+
+1. เบราว์เซอร์ส่ง SQL พร้อม JWT (ขั้น 1) API Gateway ให้ Authorizer ตรวจ token ไม่ผ่านก็ไม่ส่งต่อ (ขั้น 2)
+2. Router อ่าน `user_id` จากผลของ Authorizer ไม่ใช่จากคำขอ แล้วจอง lease ของ playground ใน DynamoDB ถ้ามีคำขออื่นถืออยู่จะได้ 409 (ขั้น 3)
+3. ตัวจัดการ query ตรวจคำสั่งต้องห้ามด้วย regex (ขั้น 4) แล้วต่อ database `stu_<uid>` ด้วย role ของผู้ใช้เอง ตั้ง timeout 10 วินาทีและ `search_path = workspace` (ขั้น 5)
+4. PostgreSQL รัน SQL ผลลัพธ์ถูกตัดที่ 1,000 แถวหรือ 2 MB (ขั้น 6) Router บันทึกประวัติ 30 คำสั่งล่าสุด คืน lease และตอบ JSON (ขั้น 7)
+
+ไม่มีผู้ใช้เชื่อมต่อ RDS โดยตรง ผู้ใช้ส่ง SQL ผ่าน Router เท่านั้น มีเพียง `GET /health`, `POST /auth/login` และการอ่านลิงก์แชร์ที่ไม่ต้องใช้ JWT รายละเอียดทุก route อยู่ใน [docs/api.md](docs/api.md)
 
 ## ข้อจำกัดที่รู้และสถานะ
 
