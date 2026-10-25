@@ -253,6 +253,6 @@ aws rds start-db-instance --db-instance-identifier sqlpg-postgres
 | [`scripts/`](scripts/) | สคริปต์ติดตั้งระบบบนบัญชี AWS ใหม่ |
 | [`tests/`](tests/) | Unit test และสคริปต์ทดสอบ API จริง |
 | [`docs/`](docs/) | สัญญา API, รายงานสถานะ ผลทดสอบ Security, คู่มือทดสอบ live, ต้นทุน และบันทึกปัญหา |
-| [`presentation/`](presentation/) | สไลด์นำเสนอ ([HTML](presentation/cloud-sql-playground.html), [PDF](presentation/cloud-sql-playground.pdf)) และ[สคริปต์ผู้พูด](presentation/presentation-script.md) |
+| [`presentation/`](presentation/) | สไลด์นำเสนอฉบับ Canva ([PDF](presentation/cloud-sql-playground.pdf)), [สคริปต์ผู้พูด](presentation/presentation-script.md) และ[สไลด์ HTML รุ่นเก่า](presentation/archive/html-deck-2026-10-13/) |
 
 ภาพเคลื่อนไหวด้านบนเป็น SVG ใน [`assets/hero.svg`](assets/hero.svg) และหยุดเคลื่อนไหวเมื่อผู้ใช้ตั้งค่า reduced motion
