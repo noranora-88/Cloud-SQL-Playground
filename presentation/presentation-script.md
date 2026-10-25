@@ -1,6 +1,6 @@
 # Cloud SQL Playground — สคริปต์พรีเซนต์ (ราว 10 นาที)
 
-อิงตามสไลด์ใน `cloud-sql-playground.html` (14 หน้า) ซึ่งเล่าระบบที่สร้างจริง: HTTP API + Lambda authorizer (JWT HS256), Router Lambda ใน VPC, RDS PostgreSQL 16, DynamoDB, Secrets Manager, S3 และ EventBridge
+อิงตามสไลด์ HTML รุ่นเก่าใน `archive/html-deck-2026-10-13/cloud-sql-playground.html` (14 หน้า) ฉบับที่ใช้นำเสนอจริงคือ `cloud-sql-playground.pdf` จาก Canva (50 หน้า) เลขหน้าในสคริปต์นี้อาจไม่ตรงกับ Canva ซึ่งเล่าระบบที่สร้างจริง: HTTP API + Lambda authorizer (JWT HS256), Router Lambda ใน VPC, RDS PostgreSQL 16, DynamoDB, Secrets Manager, S3 และ EventBridge
 สคริปต์และสไลด์ชุดเก่าที่เล่าแผนเดิม (Cognito, Aurora) ไม่ใช้แล้ว
 
 - เวลารวมราว 9:50 ตัวเลขด้านขวาของหัวข้อคือ **เวลาสะสม** ใช้เช็กจังหวะตอนซ้อม
