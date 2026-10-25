@@ -12,6 +12,11 @@ Notion ของทีมมีทั้งแผนเดิมและรา�
 
 ## Event-driven ทำงานอย่างไร
 
+![ภาพรวมระบบ event-driven: EventBridge เรียก sqlpg-cleanup ทุก 5 นาที เพื่อลบ playground ที่ว่างโดยใช้ DynamoDB, RDS และ Secrets Manager ส่วนคำขอผู้ใช้ผ่าน API Gateway ไป Router Lambda](images/architecture.png)
+
+<details>
+<summary>ซอร์ส Mermaid (แก้ไขได้)</summary>
+
 ```mermaid
 flowchart LR
     Browser[Browser] --> API[API Gateway HTTP API]
@@ -25,6 +30,8 @@ flowchart LR
     Router --> Logs[CloudWatch]
     Cleanup --> Logs
 ```
+
+</details>
 
 EventBridge ส่ง scheduled event เรียก Cleanup โดยไม่ต้องมี EC2 รัน cron รออยู่ตลอด Cleanup สแกน session ที่ไม่มี activity เกิน 30 นาที แล้วจองสิทธิ์ลบด้วย conditional update ก่อนคืนทรัพยากร หากมีคำขอจากผู้ใช้ถือ lease อยู่ ระบบจะข้ามรายการนั้น เมื่อเกิดข้อผิดพลาด รายการ DELETING ยังคงอยู่เพื่อ retry และมี error ใน CloudWatch
 

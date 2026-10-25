@@ -8,6 +8,11 @@ This guide describes how to replicate and provision the complete **Cloud SQL Pla
 
 The automated setup provisions a private, secure multi-tenant environment using standard **Amazon RDS PostgreSQL (db.t3.micro)** (not Aurora, chosen to fit Learner Lab quota limits; the Learner Lab budget is $50 for the entire term and the team's estimated $47–$51 is close to that line):
 
+![สถาปัตยกรรมที่สคริปต์ติดตั้งสร้าง: เบราว์เซอร์เรียก API Gateway ไป Router Lambda ใน VPC ซึ่งใช้ RDS PostgreSQL ผ่าน private subnet และใช้ S3, DynamoDB, Secrets Manager ผ่าน VPC endpoint ส่วน EventBridge เรียก sqlpg-cleanup ทุก 5 นาที](images/architecture.png)
+
+<details>
+<summary>ซอร์ส Mermaid (แก้ไขได้)</summary>
+
 ```mermaid
 flowchart TD
     Client["Client / Web Frontend / E2E Runner"] -->|HTTP API Request| APIGW["API Gateway (HTTP API v2)"]
@@ -30,6 +35,8 @@ flowchart TD
     Router -->|Secrets Lookup| SM["AWS Secrets Manager\n(master-credentials, jwt-secret)"]
     Router -->|Presigned URLs & Datasets| S3["S3 Bucket\n(sqlpg-data-2026-account_id)"]
 ```
+
+</details>
 
 ---
 
