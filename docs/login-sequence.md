@@ -1,5 +1,10 @@
 # Login and authorization sequence
 
+![ลำดับการล็อกอินและตรวจสิทธิ์: ผู้ใช้เรียก POST /auth/login ผ่าน API Gateway ไป Router Lambda ที่อ่านผู้ใช้จาก DynamoDB ตรวจรหัสผ่านด้วย PBKDF2 อ่านคีย์ JWT จาก Secrets Manager แล้วออก JWT ส่วนคำขอที่ต้องมีสิทธิ์ผ่าน JWT Authorizer ก่อนส่ง identity ไป Router](images/login-sequence.png)
+
+<details>
+<summary>ซอร์ส Mermaid (แก้ไขได้)</summary>
+
 ```mermaid
 sequenceDiagram
     autonumber
@@ -38,6 +43,8 @@ sequenceDiagram
         API-->>User: 401/403
     end
 ```
+
+</details>
 
 The authorizer context (`requestContext.authorizer.lambda`), not a
 client-supplied `x-user-id`, is the trusted identity source. Handlers must read
